@@ -3,9 +3,18 @@ services:
     name: smartcampus360-backend
     runtime: docker
     plan: free
+    branch: main
     healthCheckPath: /api/health
     envVars:
       - key: SMARTCAMPUS_DATA_DIR
         value: /app/data
       - key: FIREBASE_API_KEY
         sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: SMARTCAMPUS_BIOMETRIC_KEY
+        generateValue: true
+      - key: SMARTCAMPUS_GATE_QR_SECRET
+        generateValue: true

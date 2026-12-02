@@ -4,8 +4,7 @@ cd "$(dirname "$0")"
 mkdir -p out
 javac --add-modules jdk.httpserver -d out \
   -cp "backend/lib/*" \
-  src/SmartCampusServer.java \
-  src/GateModule.java \
+  src/*.java \
   src/main/java/com/smartcampus/model/*.java \
   src/main/java/com/smartcampus/service/*.java \
   src/main/java/com/smartcampus/navigation/*.java

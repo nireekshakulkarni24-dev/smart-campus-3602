@@ -14,17 +14,16 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
-import android.util.Patterns;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
@@ -81,136 +80,43 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         api = new ApiClient(this);
-        showStartupConnectView();
-    }
+        api.setSessionExpiredListener(reason -> runOnUiThread(() -> {
+            Toast.makeText(MainActivity.this, "Session expired. Please sign in again.", Toast.LENGTH_LONG).show();
+            showLoginView();
+        }));
 
-    private void showStartupConnectView() {
-        setTheme(R.style.AppTheme);
-        setStatusBarColorSafe(MuiTheme.Palette.BLUE_DEEP, false);
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setBackground(new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{MuiTheme.Palette.BLUE_DEEP, MuiTheme.Palette.BLUE_SAPPHIRE, Color.parseColor("#EEF4FF")}
-        ));
-        int pad = UIHelper.dp(this, 28);
-        root.setPadding(pad, pad, pad, pad);
-
-        ImageView emblem = new ImageView(this);
-        emblem.setImageResource(R.drawable.ic_campus_emblem);
-        int emblemSize = UIHelper.dp(this, 78);
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(emblemSize, emblemSize);
-        elp.setMargins(0, 0, 0, UIHelper.dp(this, 16));
-        emblem.setLayoutParams(elp);
-        root.addView(emblem);
-
-        TextView title = new TextView(this);
-        title.setText("Smart Campus 360");
-        title.setTextSize(26);
-        title.setTextColor(Color.WHITE);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        title.setGravity(Gravity.CENTER);
-        root.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText("GM UNIVERSITY DIGITAL CAMPUS");
-        sub.setTextSize(11);
-        sub.setLetterSpacing(0.12f);
-        sub.setTextColor(Color.parseColor("#DBEAFE"));
-        sub.setGravity(Gravity.CENTER);
-        sub.setPadding(0, UIHelper.dp(this, 4), 0, UIHelper.dp(this, 24));
-        root.addView(sub);
-
-        LinearLayout statusCard = UIHelper.createGlassCard(
-            this,
-            Color.WHITE,
-            MuiTheme.Palette.SKY_BORDER,
-            MuiTheme.Shape.RADIUS_XL
-        );
-        statusCard.setGravity(Gravity.CENTER_HORIZONTAL);
-        int cp = UIHelper.dp(this, 22);
-        statusCard.setPadding(cp, cp, cp, cp);
-
-        ProgressBar spinner = new ProgressBar(this);
-        LinearLayout.LayoutParams splp = new LinearLayout.LayoutParams(UIHelper.dp(this, 36), UIHelper.dp(this, 36));
-        splp.setMargins(0, 0, 0, UIHelper.dp(this, 12));
-        spinner.setLayoutParams(splp);
-        statusCard.addView(spinner);
-
-        TextView statusTv = UIHelper.createTitle(this, "Connecting automatically...", 15);
-        statusTv.setGravity(Gravity.CENTER);
-        statusCard.addView(statusTv);
-
-        TextView detailTv = UIHelper.createSubtitle(this, "Verifying secure connection to Smart Campus 360", 12);
-        detailTv.setGravity(Gravity.CENTER);
-        detailTv.setPadding(0, UIHelper.dp(this, 6), 0, UIHelper.dp(this, 14));
-        statusCard.addView(detailTv);
-
-        Button retryBtn = UIHelper.createPrimaryButton(this, "Retry Connection", MuiTheme.Palette.BLUE_MAIN);
-        retryBtn.setVisibility(View.GONE);
-        statusCard.addView(retryBtn);
-
-        Button goLoginBtn = UIHelper.createTonalButton(this, "Continue to Sign In", MuiTheme.Palette.SKY_SOFT, MuiTheme.Palette.BLUE_DARK);
-        LinearLayout.LayoutParams gllp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        gllp.setMargins(0, UIHelper.dp(this, 8), 0, 0);
-        goLoginBtn.setLayoutParams(gllp);
-        goLoginBtn.setVisibility(View.GONE);
-        statusCard.addView(goLoginBtn);
-
-        root.addView(statusCard);
-        setContentView(root);
-
-        Runnable runConnect = new Runnable() {
-            @Override
-            public void run() {
-                spinner.setVisibility(View.VISIBLE);
-                retryBtn.setVisibility(View.GONE);
-                goLoginBtn.setVisibility(View.GONE);
-                statusTv.setText("Connecting automatically...");
-                detailTv.setText("Verifying secure connection to Smart Campus 360");
-
-                if (!api.getToken().isEmpty()) {
-                    api.validateSavedSession(new ApiClient.Callback() {
-                        @Override public void onSuccess(String response) {
-                            studentName = api.getSavedName();
-                            userRole = api.getSavedRole();
-                            userUsername = api.getSavedUsername();
-                            showAppShell();
-                        }
-                        @Override public void onError(String error) {
-                            if (api.getToken().isEmpty()) {
-                                showLoginView(error, false);
-                            } else {
-                                spinner.setVisibility(View.GONE);
-                                statusTv.setText("Connection Issue");
-                                detailTv.setText(error);
-                                retryBtn.setVisibility(View.VISIBLE);
-                                goLoginBtn.setVisibility(View.VISIBLE);
-                            }
-                        }
-                    });
-                } else {
-                    api.connectAutomatically(new ApiClient.Callback() {
-                        @Override public void onSuccess(String response) {
-                            showLoginView(null, true);
-                        }
-                        @Override public void onError(String error) {
-                            showLoginView(error, false);
-                        }
-                    });
-                }
-            }
-        };
-
-        retryBtn.setOnClickListener(v -> runConnect.run());
-        goLoginBtn.setOnClickListener(v -> {
+        if (api.getToken().isEmpty() || !api.isRememberMe()) {
             api.clearSession();
-            showLoginView(null, false);
-        });
-        runConnect.run();
+            showLoginView();
+        } else {
+            studentName = api.getSavedName();
+            userRole = api.getSavedRole();
+            userUsername = api.getSavedUsername();
+            showAppShell();
+            api.refreshSession(new ApiClient.Callback() {
+                @Override public void onSuccess(String res) {
+                    try {
+                        JSONObject j = new JSONObject(res);
+                        studentName = j.optString("name", studentName);
+                        userRole = j.optString("role", userRole);
+                        userUsername = j.optString("username", userUsername);
+                    } catch (Exception ignored) {}
+                }
+                @Override public void onError(String err) {}
+            });
+        }
     }
+
+    @Override
+    public void onBackPressed() {
+        if (floatingNav != null && !inRootTab) {
+            inRootTab = true;
+            refreshCurrentTab();
+            return;
+        }
+        super.onBackPressed();
+    }
+    private boolean inRootTab = true;
 
     private void setStatusBarColorSafe(int color, boolean lightIcons) {
         if (getWindow() != null) {
@@ -227,29 +133,37 @@ public class MainActivity extends Activity {
     }
 
     // ==========================================
-    // MODERN BLUE & WHITE AUTH VIEW (Sign In / Register / Forgot Password)
+    // LOGIN VIEW (Real College Photo + Frosted Glass)
     // ==========================================
     private void showLoginView() {
-        showLoginView(null, false);
-    }
-
-    private void showLoginView(String initialBannerError, boolean initiallyConnected) {
         setTheme(R.style.AppTheme);
         setStatusBarColorSafe(MuiTheme.Palette.BLUE_DEEP, false);
 
         FrameLayout frame = new FrameLayout(this);
 
-        LinearLayout bgGradient = new LinearLayout(this);
-        bgGradient.setOrientation(LinearLayout.VERTICAL);
-        bgGradient.setBackground(new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{MuiTheme.Palette.BLUE_DEEP, MuiTheme.Palette.BLUE_MAIN, Color.parseColor("#F4F8FF"), Color.WHITE}
-        ));
-        bgGradient.setLayoutParams(new FrameLayout.LayoutParams(
+        ImageView bgPhoto = new ImageView(this);
+        bgPhoto.setImageResource(R.drawable.campus_hero);
+        bgPhoto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        bgPhoto.setLayoutParams(new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ));
-        frame.addView(bgGradient);
+        frame.addView(bgPhoto);
+
+        View tintOverlay = new View(this);
+        tintOverlay.setBackground(new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{
+                Color.parseColor("#B30F2B6B"),
+                Color.parseColor("#801E56C5"),
+                Color.parseColor("#D90B1F4D")
+            }
+        ));
+        tintOverlay.setLayoutParams(new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+        frame.addView(tintOverlay);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -258,36 +172,28 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        LinearLayout outer = new LinearLayout(this);
-        outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
-        int p = UIHelper.dp(this, 20);
-        outer.setPadding(p, UIHelper.dp(this, 28), p, UIHelper.dp(this, 24));
-
-        // Responsive max-width container (520dp max on tablets)
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
-        int screenWidthDp = getResources().getConfiguration().screenWidthDp;
-        int maxW = screenWidthDp > 560 ? UIHelper.dp(this, 480) : LinearLayout.LayoutParams.MATCH_PARENT;
-        layout.setLayoutParams(new LinearLayout.LayoutParams(maxW, LinearLayout.LayoutParams.WRAP_CONTENT));
-        outer.addView(layout);
-        scroll.addView(outer);
+        layout.setGravity(Gravity.CENTER_VERTICAL);
+        int p = UIHelper.dp(this, 22);
+        layout.setPadding(p, UIHelper.dp(this, 36), p, UIHelper.dp(this, 28));
+        scroll.addView(layout);
 
-        // Clean Blue & White Branding Header
+        // Brand Header over College Photo
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
         brand.setGravity(Gravity.CENTER_HORIZONTAL);
-        brand.setPadding(0, 0, 0, UIHelper.dp(this, 18));
+        brand.setPadding(0, 0, 0, UIHelper.dp(this, 22));
 
         ImageView emblem = new ImageView(this);
         emblem.setImageResource(R.drawable.ic_campus_emblem);
-        int emblemSize = UIHelper.dp(this, 64);
+        int emblemSize = UIHelper.dp(this, 68);
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(emblemSize, emblemSize);
-        elp.setMargins(0, 0, 0, UIHelper.dp(this, 10));
+        elp.setMargins(0, 0, 0, UIHelper.dp(this, 12));
         emblem.setLayoutParams(elp);
         brand.addView(emblem);
 
-        TextView uniPill = UIHelper.createBadge(this, "GM UNIVERSITY", UIHelper.BadgeTone.NEUTRAL);
+        TextView uniPill = UIHelper.createBadge(this, "GM UNIVERSITY", UIHelper.BadgeTone.BLUE);
         brand.addView(uniPill);
 
         TextView title = new TextView(this);
@@ -300,452 +206,228 @@ public class MainActivity extends Activity {
         brand.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Unified Student, Faculty & Campus Portal");
+        subtitle.setText("Connected Campus · Frosted Sapphire Edition");
         subtitle.setTextSize(13);
         subtitle.setTextColor(Color.parseColor("#DBEAFE"));
         subtitle.setGravity(Gravity.CENTER);
         brand.addView(subtitle);
         layout.addView(brand);
 
-        // Pure White Elevated Auth Card
+        // Frosted Glass Sign-In Card
         LinearLayout card = UIHelper.createGlassCard(
             this,
-            Color.WHITE,
-            MuiTheme.Palette.SKY_BORDER,
+            MuiTheme.Palette.GLASS_LIGHT,
+            MuiTheme.Palette.GLASS_BORDER_LIGHT,
             MuiTheme.Shape.RADIUS_XL
         );
         int cp = UIHelper.dp(this, 22);
         card.setPadding(cp, cp, cp, cp);
-        card.setElevation(UIHelper.dp(this, 6));
 
-        // Sign In / Create Account Segmented Toggle
-        LinearLayout modeBar = new LinearLayout(this);
-        modeBar.setOrientation(LinearLayout.HORIZONTAL);
-        modeBar.setBackground(UIHelper.shapeDrawable(this, MuiTheme.Palette.SKY_SOFT, MuiTheme.Palette.SKY_BORDER, MuiTheme.Shape.RADIUS_PILL, 1));
-        int mp = UIHelper.dp(this, 4);
-        modeBar.setPadding(mp, mp, mp, mp);
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        mlp.setMargins(0, 0, 0, UIHelper.dp(this, 16));
-        modeBar.setLayoutParams(mlp);
+        TextView loginHead = UIHelper.createTitle(this, "Portal Sign In", 19);
+        card.addView(loginHead);
+        TextView loginSub = UIHelper.createSubtitle(this, "Sign in with your university credentials", 12);
+        loginSub.setPadding(0, UIHelper.dp(this, 2), 0, UIHelper.dp(this, 14));
+        card.addView(loginSub);
 
-        Button tabSignIn = UIHelper.createChipButton(this, "Sign In", true);
-        tabSignIn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        Button tabRegister = UIHelper.createChipButton(this, "Create Account", false);
-        tabRegister.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        modeBar.addView(tabSignIn);
-        modeBar.addView(tabRegister);
-        card.addView(modeBar);
+        EditText userField = UIHelper.createInputField(this, "Username or student ID", false);
+        userField.setText("student");
+        UIHelper.addLabeledInput(this, card, "Username", userField);
 
-        TextView authTitle = UIHelper.createTitle(this, "Welcome Back", 20);
-        card.addView(authTitle);
-        TextView authSub = UIHelper.createSubtitle(this, "Sign in with your university email and password", 12);
-        authSub.setPadding(0, UIHelper.dp(this, 2), 0, UIHelper.dp(this, 14));
-        card.addView(authSub);
-
-        // Feedback / Error Banner inside card
-        TextView messageBanner = new TextView(this);
-        messageBanner.setTextSize(12);
-        messageBanner.setPadding(UIHelper.dp(this, 12), UIHelper.dp(this, 10), UIHelper.dp(this, 12), UIHelper.dp(this, 10));
-        LinearLayout.LayoutParams bnrLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        bnrLp.setMargins(0, 0, 0, UIHelper.dp(this, 12));
-        messageBanner.setLayoutParams(bnrLp);
-        messageBanner.setVisibility(View.GONE);
-        card.addView(messageBanner);
-
-        // Registration-only fields container
-        LinearLayout registerFields = new LinearLayout(this);
-        registerFields.setOrientation(LinearLayout.VERTICAL);
-        registerFields.setVisibility(View.GONE);
-
-        EditText fullNameField = UIHelper.createInputField(this, "e.g. Aditya Verma", false);
-        UIHelper.addLabeledInput(this, registerFields, "Full Name", fullNameField);
-
-        TextView roleLabel = UIHelper.createTitle(this, "Account Role", 12);
-        roleLabel.setTextColor(MuiTheme.Palette.MUTED);
-        roleLabel.setPadding(UIHelper.dp(this, 4), 0, 0, UIHelper.dp(this, 6));
-        registerFields.addView(roleLabel);
-
-        final String[] selectedRegisterRole = {"STUDENT"};
-        LinearLayout regRoleRow = new LinearLayout(this);
-        regRoleRow.setOrientation(LinearLayout.HORIZONTAL);
-        regRoleRow.setPadding(0, 0, 0, UIHelper.dp(this, 12));
-        String[][] regRoles = {
-            {"Student", "STUDENT"},
-            {"Faculty", "FACULTY"},
-            {"Hostel", "HOSTEL_STUDENT"}
-        };
-        List<Button> regRoleBtns = new ArrayList<>();
-        for (int i = 0; i < regRoles.length; i++) {
-            final String rLabel = regRoles[i][0];
-            final String rCode = regRoles[i][1];
-            Button rBtn = UIHelper.createChipButton(this, rLabel, i == 0);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
-            if (i > 0) rlp.setMargins(UIHelper.dp(this, 6), 0, 0, 0);
-            rBtn.setLayoutParams(rlp);
-            rBtn.setOnClickListener(v -> {
-                selectedRegisterRole[0] = rCode;
-                for (Button other : regRoleBtns) {
-                    boolean active = other == rBtn;
-                    other.setBackground(UIHelper.shapeDrawable(
-                        this,
-                        active ? MuiTheme.Palette.BLUE_MAIN : MuiTheme.Palette.SKY_SOFT,
-                        active ? MuiTheme.Palette.BLUE_MAIN : MuiTheme.Palette.SKY_BORDER,
-                        MuiTheme.Shape.RADIUS_PILL,
-                        1
-                    ));
-                    other.setTextColor(active ? Color.WHITE : MuiTheme.Palette.INK);
-                }
-            });
-            regRoleBtns.add(rBtn);
-            regRoleRow.addView(rBtn);
-        }
-        registerFields.addView(regRoleRow);
-        card.addView(registerFields);
-
-        // Shared Email / Username input
-        EditText emailField = UIHelper.createInputField(this, "student@smartcampus.edu", false);
-        emailField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        UIHelper.addLabeledInput(this, card, "Email Address", emailField);
-
-        // Password input with Show/Hide toggle
-        TextView passLabel = UIHelper.createTitle(this, "Password", 12);
-        passLabel.setTextColor(MuiTheme.Palette.MUTED);
-        passLabel.setPadding(UIHelper.dp(this, 4), 0, 0, UIHelper.dp(this, 5));
-        card.addView(passLabel);
-
-        LinearLayout passWrap = new LinearLayout(this);
-        passWrap.setOrientation(LinearLayout.HORIZONTAL);
-        passWrap.setGravity(Gravity.CENTER_VERTICAL);
-        passWrap.setBackground(UIHelper.shapeDrawable(this, MuiTheme.Palette.GLASS_INPUT, MuiTheme.Palette.SKY_BORDER, MuiTheme.Shape.RADIUS_MD, 1));
-        LinearLayout.LayoutParams pwLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        pwLp.setMargins(0, 0, 0, UIHelper.dp(this, 10));
-        passWrap.setLayoutParams(pwLp);
-
-        EditText passField = new EditText(this);
-        passField.setHint("Enter your password");
-        passField.setHintTextColor(MuiTheme.Palette.DISABLED);
-        passField.setTextColor(MuiTheme.Palette.INK);
-        passField.setTextSize(14);
-        passField.setBackground(null);
-        passField.setPadding(UIHelper.dp(this, 16), UIHelper.dp(this, 13), UIHelper.dp(this, 8), UIHelper.dp(this, 13));
-        passField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText passField = UIHelper.createInputField(this, "Password", true);
+        passField.setText("student");
+        LinearLayout passRow = new LinearLayout(this);
+        passRow.setOrientation(LinearLayout.HORIZONTAL);
+        passRow.setGravity(Gravity.CENTER_VERTICAL);
         passField.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        passWrap.addView(passField);
-
-        final boolean[] passwordVisible = {false};
         Button togglePassBtn = UIHelper.createTonalButton(this, "Show", MuiTheme.Palette.SKY_SOFT, MuiTheme.Palette.BLUE_DARK);
+        togglePassBtn.setTextSize(12);
         LinearLayout.LayoutParams tpLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        tpLp.setMargins(0, 0, UIHelper.dp(this, 6), 0);
+        tpLp.setMargins(UIHelper.dp(this, 8), 0, 0, UIHelper.dp(this, 10));
         togglePassBtn.setLayoutParams(tpLp);
-        togglePassBtn.setPadding(UIHelper.dp(this, 10), UIHelper.dp(this, 6), UIHelper.dp(this, 10), UIHelper.dp(this, 6));
+        final boolean[] passVisible = {false};
         togglePassBtn.setOnClickListener(v -> {
-            passwordVisible[0] = !passwordVisible[0];
-            passField.setInputType(InputType.TYPE_CLASS_TEXT | (passwordVisible[0]
-                ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+            passVisible[0] = !passVisible[0];
+            passField.setInputType(passVisible[0]
+                ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+                : (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD));
             passField.setSelection(passField.getText().length());
-            togglePassBtn.setText(passwordVisible[0] ? "Hide" : "Show");
+            togglePassBtn.setText(passVisible[0] ? "Hide" : "Show");
         });
-        passWrap.addView(togglePassBtn);
-        card.addView(passWrap);
+        passRow.addView(passField);
+        passRow.addView(togglePassBtn);
+        TextView passLbl = UIHelper.createSubtitle(this, "Password", 12);
+        passLbl.setPadding(0, 0, 0, UIHelper.dp(this, 4));
+        card.addView(passLbl);
+        card.addView(passRow);
 
-        // Confirm Password (Registration only)
-        LinearLayout confirmWrap = new LinearLayout(this);
-        confirmWrap.setOrientation(LinearLayout.VERTICAL);
-        confirmWrap.setVisibility(View.GONE);
-        EditText confirmPassField = UIHelper.createInputField(this, "Re-enter password", true);
-        UIHelper.addLabeledInput(this, confirmWrap, "Confirm Password", confirmPassField);
-        card.addView(confirmWrap);
+        LinearLayout optsRow = new LinearLayout(this);
+        optsRow.setOrientation(LinearLayout.HORIZONTAL);
+        optsRow.setGravity(Gravity.CENTER_VERTICAL);
+        optsRow.setPadding(0, 0, 0, UIHelper.dp(this, 10));
+        CheckBox rememberCheck = new CheckBox(this);
+        rememberCheck.setText("Remember me");
+        rememberCheck.setChecked(api.isRememberMe());
+        rememberCheck.setTextSize(12);
+        rememberCheck.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        optsRow.addView(rememberCheck);
 
-        // Forgot Password Link (Sign In only)
-        TextView forgotLink = new TextView(this);
-        forgotLink.setText("Forgot Password?");
+        TextView forgotLink = UIHelper.createSubtitle(this, "Forgot Password?", 12);
         forgotLink.setTextColor(MuiTheme.Palette.BLUE_MAIN);
-        forgotLink.setTextSize(13);
-        forgotLink.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        forgotLink.setGravity(Gravity.END);
-        forgotLink.setPadding(UIHelper.dp(this, 4), UIHelper.dp(this, 2), UIHelper.dp(this, 4), UIHelper.dp(this, 14));
-        card.addView(forgotLink);
+        forgotLink.setOnClickListener(v -> MobileModules.showForgotPasswordDialog(this, api));
+        optsRow.addView(forgotLink);
+        card.addView(optsRow);
 
-        // Loading indicator row
-        LinearLayout loadingRow = new LinearLayout(this);
-        loadingRow.setOrientation(LinearLayout.HORIZONTAL);
-        loadingRow.setGravity(Gravity.CENTER);
-        loadingRow.setPadding(0, 0, 0, UIHelper.dp(this, 10));
-        loadingRow.setVisibility(View.GONE);
-        ProgressBar authProgress = new ProgressBar(this);
-        int prSize = UIHelper.dp(this, 20);
-        LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(prSize, prSize);
-        prLp.setMargins(0, 0, UIHelper.dp(this, 8), 0);
-        authProgress.setLayoutParams(prLp);
-        TextView loadingText = UIHelper.createSubtitle(this, "Signing in securely...", 12);
-        loadingRow.addView(authProgress);
-        loadingRow.addView(loadingText);
-        card.addView(loadingRow);
-
-        Button submitBtn = UIHelper.createPrimaryButton(this, "Sign In", MuiTheme.Palette.BLUE_MAIN);
+        Button loginBtn = UIHelper.createPrimaryButton(this, "Sign In to Campus", MuiTheme.Palette.BLUE_MAIN);
         LinearLayout.LayoutParams lbp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        lbp.setMargins(0, UIHelper.dp(this, 2), 0, UIHelper.dp(this, 8));
-        submitBtn.setLayoutParams(lbp);
-        card.addView(submitBtn);
+        lbp.setMargins(0, UIHelper.dp(this, 4), 0, UIHelper.dp(this, 8));
+        loginBtn.setLayoutParams(lbp);
+        card.addView(loginBtn);
 
-        TextView authFootNote = UIHelper.createSubtitle(
-            this,
-            api.isFirebaseConfigured()
-                ? "Protected by Firebase Authentication · Session stays active until logout"
-                : "Encrypted campus session · Stays signed in until you log out",
-            11
-        );
-        authFootNote.setGravity(Gravity.CENTER);
-        card.addView(authFootNote);
+        Button registerBtn = UIHelper.createOutlinedButton(this, "New Student? Create Account", MuiTheme.Palette.BLUE_DARK);
+        registerBtn.setLayoutParams(lbp);
+        registerBtn.setOnClickListener(v -> MobileModules.showRegisterDialog(this, api, userField));
+        card.addView(registerBtn);
+
+        TextView demoHint = UIHelper.createSubtitle(this, "Demo: student/student · faculty/faculty · admin/admin · hostelstudent/hostelstudent · warden/warden · hosteladmin/hosteladmin", 11);
+        demoHint.setGravity(Gravity.CENTER);
+        card.addView(demoHint);
         layout.addView(card);
 
-        // Clean Online Status Strip (No IP addresses, No manual IP configuration)
-        LinearLayout statusStrip = UIHelper.createGlassCard(
+        // Server Status & Dev Config Card (Override hidden in Release APK)
+        LinearLayout srvCard = UIHelper.createGlassCard(
             this,
-            Color.WHITE,
-            MuiTheme.Palette.SKY_BORDER,
+            MuiTheme.Palette.GLASS_DARK,
+            MuiTheme.Palette.GLASS_BORDER_DARK,
             MuiTheme.Shape.RADIUS_LG
         );
-        statusStrip.setOrientation(LinearLayout.HORIZONTAL);
-        statusStrip.setGravity(Gravity.CENTER_VERTICAL);
-        statusStrip.setPadding(UIHelper.dp(this, 14), UIHelper.dp(this, 10), UIHelper.dp(this, 14), UIHelper.dp(this, 10));
+        TextView srvDesc = new TextView(this);
+        srvDesc.setText(BuildConfig.ALLOW_SERVER_OVERRIDE ? ("Server: " + api.getServerUrl()) : "Smart Campus Cloud Connected");
+        srvDesc.setTextColor(Color.parseColor("#DBEAFE"));
+        srvDesc.setTextSize(12);
+        srvDesc.setGravity(Gravity.CENTER);
+        srvDesc.setPadding(0, 0, 0, UIHelper.dp(this, 10));
+        srvCard.addView(srvDesc);
 
-        View statusDot = new View(this);
-        int sdPx = UIHelper.dp(this, 9);
-        LinearLayout.LayoutParams sdLp = new LinearLayout.LayoutParams(sdPx, sdPx);
-        sdLp.setMargins(0, 0, UIHelper.dp(this, 10), 0);
-        statusDot.setLayoutParams(sdLp);
+        LinearLayout srvRow = new LinearLayout(this);
+        srvRow.setOrientation(LinearLayout.HORIZONTAL);
 
-        TextView connStatusTv = UIHelper.createSubtitle(this, "Checking service status...", 12);
-        connStatusTv.setTextColor(MuiTheme.Palette.INK);
-        connStatusTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        if (BuildConfig.ALLOW_SERVER_OVERRIDE) {
+            Button cfgBtn = UIHelper.createTonalButton(this, "Dev Server URL", MuiTheme.Palette.GLASS_LIGHT_STRONG, MuiTheme.Palette.BLUE_DARK);
+            LinearLayout.LayoutParams cfgLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+            cfgLp.setMargins(0, 0, UIHelper.dp(this, 8), 0);
+            cfgBtn.setLayoutParams(cfgLp);
+            cfgBtn.setOnClickListener(v -> showServerConfigDialog(() -> srvDesc.setText("Server: " + api.getServerUrl())));
+            srvRow.addView(cfgBtn);
+        }
 
-        Button connRetryBtn = UIHelper.createTonalButton(this, "Retry", MuiTheme.Palette.SKY_SOFT, MuiTheme.Palette.BLUE_DARK);
-        connRetryBtn.setPadding(UIHelper.dp(this, 12), UIHelper.dp(this, 6), UIHelper.dp(this, 12), UIHelper.dp(this, 6));
-        connRetryBtn.setVisibility(View.GONE);
-
-        statusStrip.addView(statusDot);
-        statusStrip.addView(connStatusTv);
-        statusStrip.addView(connRetryBtn);
-        layout.addView(statusStrip);
+        Button pingBtn = UIHelper.createPrimaryButton(this, "Test Connection", MuiTheme.Palette.BLUE_SAPPHIRE);
+        pingBtn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        pingBtn.setOnClickListener(v -> {
+            pingBtn.setText("Testing...");
+            api.testConnection(new ApiClient.Callback() {
+                @Override public void onSuccess(String res) {
+                    pingBtn.setText("Connected");
+                    Toast.makeText(MainActivity.this, "Connected to server", Toast.LENGTH_SHORT).show();
+                }
+                @Override public void onError(String err) {
+                    pingBtn.setText("Offline");
+                    Toast.makeText(MainActivity.this, "Cannot reach server: " + err, Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+        srvRow.addView(pingBtn);
+        srvCard.addView(srvRow);
+        layout.addView(srvCard);
 
         frame.addView(scroll);
         setContentView(frame);
 
-        final boolean[] isRegisterMode = {false};
-
-        java.util.function.BiConsumer<String, Boolean> showBanner = (msg, isError) -> {
-            if (msg == null || msg.trim().isEmpty()) {
-                messageBanner.setVisibility(View.GONE);
+        loginBtn.setOnClickListener(v -> {
+            String u = userField.getText().toString().trim();
+            String pStr = passField.getText().toString();
+            if (u.isEmpty() || pStr.isEmpty()) {
+                Toast.makeText(this, "Enter username and password", Toast.LENGTH_SHORT).show();
                 return;
             }
-            messageBanner.setText(msg);
-            messageBanner.setTextColor(isError ? MuiTheme.Palette.ERROR : MuiTheme.Palette.SUCCESS);
-            messageBanner.setBackground(UIHelper.shapeDrawable(
-                this,
-                isError ? MuiTheme.Palette.ERROR_BG : MuiTheme.Palette.SUCCESS_BG,
-                isError ? Color.parseColor("#FECDD3") : Color.parseColor("#BBF7D0"),
-                MuiTheme.Shape.RADIUS_MD,
-                1
-            ));
-            messageBanner.setVisibility(View.VISIBLE);
-        };
+            api.setRememberMe(rememberCheck.isChecked());
+            loginBtn.setText("Signing in...");
+            loginBtn.setEnabled(false);
 
-        Runnable applyMode = () -> {
-            boolean reg = isRegisterMode[0];
-            tabSignIn.setBackground(UIHelper.shapeDrawable(this, !reg ? MuiTheme.Palette.BLUE_MAIN : Color.TRANSPARENT, 0, MuiTheme.Shape.RADIUS_PILL, 0));
-            tabSignIn.setTextColor(!reg ? Color.WHITE : MuiTheme.Palette.BLUE_DARK);
-            tabRegister.setBackground(UIHelper.shapeDrawable(this, reg ? MuiTheme.Palette.BLUE_MAIN : Color.TRANSPARENT, 0, MuiTheme.Shape.RADIUS_PILL, 0));
-            tabRegister.setTextColor(reg ? Color.WHITE : MuiTheme.Palette.BLUE_DARK);
-
-            registerFields.setVisibility(reg ? View.VISIBLE : View.GONE);
-            confirmWrap.setVisibility(reg ? View.VISIBLE : View.GONE);
-            forgotLink.setVisibility(reg ? View.GONE : View.VISIBLE);
-            authTitle.setText(reg ? "Create Campus Account" : "Welcome Back");
-            authSub.setText(reg ? "Register with your university email to get started" : "Sign in with your university email and password");
-            submitBtn.setText(reg ? "Create Account" : "Sign In");
-            showBanner.accept(null, true);
-        };
-
-        tabSignIn.setOnClickListener(v -> {
-            isRegisterMode[0] = false;
-            applyMode.run();
-        });
-        tabRegister.setOnClickListener(v -> {
-            isRegisterMode[0] = true;
-            applyMode.run();
-        });
-        applyMode.run();
-
-        if (initialBannerError != null && !initialBannerError.isEmpty()) {
-            showBanner.accept(initialBannerError, true);
-        }
-
-        Runnable refreshServiceStatus = () -> {
-            statusDot.setBackground(UIHelper.shapeDrawable(this, Color.parseColor("#F59E0B"), 0, MuiTheme.Shape.RADIUS_PILL, 0));
-            connStatusTv.setText("Connecting to Smart Campus 360...");
-            connRetryBtn.setVisibility(View.GONE);
-            api.connectAutomatically(new ApiClient.Callback() {
+            api.loginWithIdentifier(u, pStr, rememberCheck.isChecked(), new ApiClient.Callback() {
                 @Override public void onSuccess(String response) {
-                    statusDot.setBackground(UIHelper.shapeDrawable(MainActivity.this, Color.parseColor("#16A34A"), 0, MuiTheme.Shape.RADIUS_PILL, 0));
-                    connStatusTv.setText("Connected to Smart Campus Cloud");
-                    connRetryBtn.setVisibility(View.GONE);
+                    try {
+                        JSONObject res = new JSONObject(response);
+                        studentName = res.optString("name", "Student");
+                        userRole = res.optString("role", "STUDENT");
+                        userUsername = res.optString("username", u);
+                        showAppShell();
+                    } catch (Exception ex) {
+                        loginBtn.setText("Sign In to Campus");
+                        loginBtn.setEnabled(true);
+                        Toast.makeText(MainActivity.this, "Login error: " + ex.getMessage(), Toast.LENGTH_LONG).show();
+                    }
                 }
+
                 @Override public void onError(String error) {
-                    statusDot.setBackground(UIHelper.shapeDrawable(MainActivity.this, MuiTheme.Palette.ERROR, 0, MuiTheme.Shape.RADIUS_PILL, 0));
-                    connStatusTv.setText(error);
-                    connRetryBtn.setVisibility(View.VISIBLE);
+                    loginBtn.setText("Sign In to Campus");
+                    loginBtn.setEnabled(true);
+                    AlertDialog.Builder dlg = new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Sign-In Failed")
+                        .setMessage(error)
+                        .setNegativeButton("OK", null);
+                    if (BuildConfig.ALLOW_SERVER_OVERRIDE) {
+                        dlg.setPositiveButton("Server Settings", (d, w) -> showServerConfigDialog(() -> srvDesc.setText("Server: " + api.getServerUrl())));
+                    }
+                    dlg.show();
                 }
             });
-        };
-
-        if (initiallyConnected) {
-            statusDot.setBackground(UIHelper.shapeDrawable(this, Color.parseColor("#16A34A"), 0, MuiTheme.Shape.RADIUS_PILL, 0));
-            connStatusTv.setText("Connected to Smart Campus Cloud");
-        } else if (initialBannerError != null) {
-            statusDot.setBackground(UIHelper.shapeDrawable(this, MuiTheme.Palette.ERROR, 0, MuiTheme.Shape.RADIUS_PILL, 0));
-            connStatusTv.setText(initialBannerError);
-            connRetryBtn.setVisibility(View.VISIBLE);
-        } else {
-            refreshServiceStatus.run();
-        }
-        connRetryBtn.setOnClickListener(v -> refreshServiceStatus.run());
-
-        forgotLink.setOnClickListener(v -> showForgotPasswordDialog(emailField.getText().toString().trim(), msg -> showBanner.accept(msg, false)));
-
-        submitBtn.setOnClickListener(v -> {
-            showBanner.accept(null, true);
-            String email = emailField.getText().toString().trim();
-            String password = passField.getText().toString();
-
-            if (isRegisterMode[0]) {
-                String fullName = fullNameField.getText().toString().trim();
-                String confirm = confirmPassField.getText().toString();
-                if (fullName.isEmpty()) {
-                    showBanner.accept("Please enter your full name.", true);
-                    return;
-                }
-                if (email.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                    showBanner.accept("Please enter a valid email address.", true);
-                    return;
-                }
-                if (password.length() < 6) {
-                    showBanner.accept("Password must be at least 6 characters long.", true);
-                    return;
-                }
-                if (!password.equals(confirm)) {
-                    showBanner.accept("Passwords do not match. Please re-enter them.", true);
-                    return;
-                }
-                loadingText.setText("Creating your account...");
-                loadingRow.setVisibility(View.VISIBLE);
-                submitBtn.setEnabled(false);
-
-                api.register(fullName, email, password, selectedRegisterRole[0], new ApiClient.Callback() {
-                    @Override public void onSuccess(String response) {
-                        loadingRow.setVisibility(View.GONE);
-                        submitBtn.setEnabled(true);
-                        studentName = api.getSavedName();
-                        userRole = api.getSavedRole();
-                        userUsername = api.getSavedUsername();
-                        showAppShell();
-                    }
-                    @Override public void onError(String error) {
-                        loadingRow.setVisibility(View.GONE);
-                        submitBtn.setEnabled(true);
-                        showBanner.accept(error, true);
-                    }
-                });
-            } else {
-                if (email.isEmpty()) {
-                    showBanner.accept("Please enter your email address.", true);
-                    return;
-                }
-                if (password.isEmpty()) {
-                    showBanner.accept("Please enter your password.", true);
-                    return;
-                }
-                loadingText.setText("Signing in securely...");
-                loadingRow.setVisibility(View.VISIBLE);
-                submitBtn.setEnabled(false);
-
-                api.login(email, password, new ApiClient.Callback() {
-                    @Override public void onSuccess(String response) {
-                        loadingRow.setVisibility(View.GONE);
-                        submitBtn.setEnabled(true);
-                        studentName = api.getSavedName();
-                        userRole = api.getSavedRole();
-                        userUsername = api.getSavedUsername();
-                        showAppShell();
-                    }
-                    @Override public void onError(String error) {
-                        loadingRow.setVisibility(View.GONE);
-                        submitBtn.setEnabled(true);
-                        showBanner.accept(error, true);
-                    }
-                });
-            }
         });
     }
 
-    private void showForgotPasswordDialog(String prefillEmail, java.util.function.Consumer<String> onResetSuccess) {
+    private void showServerConfigDialog(Runnable onSave) {
         LinearLayout body = new LinearLayout(this);
         Dialog dialog = createMaterialDialog(body);
 
-        body.addView(UIHelper.createTitle(this, "Reset Password", 19));
-        TextView info = UIHelper.createSubtitle(this, "Enter your registered email address to receive password reset instructions.", 12);
+        body.addView(UIHelper.createTitle(this, "Cloud Endpoint", 19));
+        TextView info = UIHelper.createSubtitle(this, "Smart Campus 360 automatically connects to the cloud HTTPS backend.", 12);
         info.setPadding(0, UIHelper.dp(this, 4), 0, UIHelper.dp(this, 14));
         body.addView(info);
 
-        EditText resetEmail = UIHelper.createInputField(this, "student@smartcampus.edu", false);
-        resetEmail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        if (prefillEmail != null && !prefillEmail.isEmpty()) {
-            resetEmail.setText(prefillEmail);
-        }
-        UIHelper.addLabeledInput(this, body, "Email Address", resetEmail);
+        EditText ipInput = UIHelper.createInputField(this, BuildConfig.BACKEND_BASE_URL, false);
+        ipInput.setText(api.getServerUrl());
+        UIHelper.addLabeledInput(this, body, "HTTPS Endpoint", ipInput);
 
-        TextView resetStatus = new TextView(this);
-        resetStatus.setTextSize(12);
-        resetStatus.setPadding(0, 0, 0, UIHelper.dp(this, 10));
-        resetStatus.setVisibility(View.GONE);
-        body.addView(resetStatus);
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setPadding(0, 0, 0, UIHelper.dp(this, 14));
 
-        Button sendBtn = UIHelper.createPrimaryButton(this, "Send Reset Link", MuiTheme.Palette.BLUE_MAIN);
-        sendBtn.setOnClickListener(v -> {
-            String email = resetEmail.getText().toString().trim();
-            if (email.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                resetStatus.setText("Please enter a valid email address.");
-                resetStatus.setTextColor(MuiTheme.Palette.ERROR);
-                resetStatus.setVisibility(View.VISIBLE);
-                return;
+        Button cloudChip = UIHelper.createChipButton(this, "Production Cloud", false);
+        cloudChip.setOnClickListener(v -> ipInput.setText(BuildConfig.BACKEND_BASE_URL));
+        chips.addView(cloudChip);
+
+        Button emuChip = UIHelper.createChipButton(this, "Android Emulator", false);
+        LinearLayout.LayoutParams emuLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        emuLp.setMargins(UIHelper.dp(this, 6), 0, 0, 0);
+        emuChip.setLayoutParams(emuLp);
+        emuChip.setOnClickListener(v -> ipInput.setText(ApiClient.DEFAULT_EMULATOR_URL));
+        chips.addView(emuChip);
+        body.addView(chips);
+
+        Button saveBtn = UIHelper.createPrimaryButton(this, "Save Target", MuiTheme.Palette.BLUE_MAIN);
+        saveBtn.setOnClickListener(v -> {
+            String newUrl = ipInput.getText().toString().trim();
+            if (!newUrl.isEmpty()) {
+                api.setServerUrl(newUrl);
+                if (onSave != null) onSave.run();
+                checkServerStatus();
+                dialog.dismiss();
+                Toast.makeText(this, "Server target updated", Toast.LENGTH_SHORT).show();
             }
-            sendBtn.setText("Sending...");
-            sendBtn.setEnabled(false);
-            resetStatus.setVisibility(View.GONE);
-
-            api.forgotPassword(email, new ApiClient.Callback() {
-                @Override public void onSuccess(String message) {
-                    sendBtn.setText("Send Reset Link");
-                    sendBtn.setEnabled(true);
-                    dialog.dismiss();
-                    if (onResetSuccess != null) {
-                        onResetSuccess.accept(message);
-                    }
-                }
-                @Override public void onError(String error) {
-                    sendBtn.setText("Send Reset Link");
-                    sendBtn.setEnabled(true);
-                    resetStatus.setText(error);
-                    resetStatus.setTextColor(MuiTheme.Palette.ERROR);
-                    resetStatus.setVisibility(View.VISIBLE);
-                }
-            });
         });
-        body.addView(sendBtn);
+        body.addView(saveBtn);
 
         Button cancelBtn = UIHelper.createTonalButton(this, "Cancel", MuiTheme.Palette.SKY_SOFT, MuiTheme.Palette.BLUE_DARK);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -881,6 +563,7 @@ public class MainActivity extends Activity {
     }
 
     private void refreshCurrentTab() {
+        inRootTab = true;
         mainContentArea.removeAllViews();
         if ("home".equals(currentTab)) {
             loadHomeTab();
@@ -909,7 +592,8 @@ public class MainActivity extends Activity {
     }
 
     private void logout() {
-        api.logout(() -> showLoginView(null, true));
+        api.clearSession();
+        showLoginView();
     }
 
     // ==========================================
@@ -979,6 +663,12 @@ public class MainActivity extends Activity {
 
         LinearLayout copilotBtn = UIHelper.createGlassCircleButton(this, R.drawable.ic_sparkles, MuiTheme.Palette.BLUE_SAPPHIRE, "Copilot", v -> showCopilotDialog());
         topRow.addView(copilotBtn);
+
+        LinearLayout srvBtn = UIHelper.createGlassCircleButton(this, R.drawable.ic_server, MuiTheme.Palette.INK, "Server IP", v -> showServerConfigDialog(this::refreshCurrentTab));
+        LinearLayout.LayoutParams slp = (LinearLayout.LayoutParams) srvBtn.getLayoutParams();
+        slp.setMargins(UIHelper.dp(this, 8), 0, 0, 0);
+        srvBtn.setLayoutParams(slp);
+        topRow.addView(srvBtn);
 
         LinearLayout logoutBtn = UIHelper.createGlassCircleButton(this, R.drawable.ic_logout, MuiTheme.Palette.INK, "Logout", v -> logout());
         LinearLayout.LayoutParams lglp = (LinearLayout.LayoutParams) logoutBtn.getLayoutParams();
@@ -1072,12 +762,11 @@ public class MainActivity extends Activity {
         aclp.setMargins(0, 0, UIHelper.dp(this, 6), 0);
         attCard.setLayoutParams(aclp);
         attCard.setOnClickListener(v -> showAttendanceSection());
-        attCard.addView(UIHelper.createOverline(this, "ATTENDANCE", MuiTheme.Palette.BLUE_DARK));
-        TextView attVal = UIHelper.createTitle(this, "86.5%", 22);
+        attCard.addView(UIHelper.createOverline(this, userRole.startsWith("HOSTEL_") ? "HOSTEL PORTAL" : "ATTENDANCE", MuiTheme.Palette.BLUE_DARK));
+        TextView attVal = UIHelper.createTitle(this, "—", 22);
         attVal.setTextColor(MuiTheme.Palette.BLUE_SAPPHIRE);
         attVal.setPadding(0, UIHelper.dp(this, 6), 0, UIHelper.dp(this, 2));
         attCard.addView(attVal);
-        attCard.addView(UIHelper.createGlassProgressBar(this, 87, MuiTheme.Palette.BLUE_MAIN));
         kpiRow.addView(attCard);
 
         LinearLayout feeCard = UIHelper.createCard(this);
@@ -1085,9 +774,7 @@ public class MainActivity extends Activity {
         fclp.setMargins(UIHelper.dp(this, 6), 0, 0, 0);
         feeCard.setLayoutParams(fclp);
         feeCard.setOnClickListener(v -> switchTab("fees"));
-        boolean isFacultyRole = "FACULTY".equals(userRole);
-        String homeFeeType = userRole.startsWith("HOSTEL_") ? "HOSTEL" : "COLLEGE";
-        feeCard.addView(UIHelper.createOverline(this, isFacultyRole ? "COURSES" : ("HOSTEL".equals(homeFeeType) ? "HOSTEL FEES" : "FEES DUE"), MuiTheme.Palette.MUTED));
+        feeCard.addView(UIHelper.createOverline(this, "FEES DUE", MuiTheme.Palette.MUTED));
         TextView feeVal = UIHelper.createTitle(this, "—", 22);
         feeVal.setPadding(0, UIHelper.dp(this, 6), 0, UIHelper.dp(this, 6));
         feeCard.addView(feeVal);
@@ -1098,47 +785,63 @@ public class MainActivity extends Activity {
 
         body.addView(kpiRow);
 
-        if (isFacultyRole) {
-            api.get("/api/dashboard?role=FACULTY", new ApiClient.Callback() {
+        if ("STUDENT".equals(userRole) || "FACULTY".equals(userRole) || "ADMIN".equals(userRole)) {
+            api.get("/api/data?table=attendance", new ApiClient.Callback() {
                 @Override public void onSuccess(String res) {
                     try {
-                        JSONObject j = new JSONObject(res);
-                        feeVal.setText(j.optString("courses", "4"));
-                        feeBadge.setText("Active");
-                        feeBadge.setBackground(UIHelper.shapeDrawable(MainActivity.this, MuiTheme.Palette.SUCCESS_BG, 0, MuiTheme.Shape.RADIUS_PILL, 0));
-                        feeBadge.setTextColor(MuiTheme.Palette.SUCCESS);
+                        JSONArray arr = new JSONArray(res);
+                        int present = 0;
+                        for (int i = 0; i < arr.length(); i++) {
+                            String st = arr.getJSONObject(i).optString("status", "");
+                            if ("Present".equalsIgnoreCase(st)) present++;
+                        }
+                        int pct = arr.length() > 0 ? Math.round(present * 100f / arr.length()) : 0;
+                        attVal.setText(pct + "%");
+                        attCard.addView(UIHelper.createGlassProgressBar(MainActivity.this, pct, pct >= 75 ? MuiTheme.Palette.BLUE_MAIN : MuiTheme.Palette.WARNING));
                     } catch (Exception ignored) {}
                 }
-                @Override public void onError(String err) {
-                    feeVal.setText("—");
-                    feeBadge.setText("Offline");
+                @Override public void onError(String err) { attVal.setText("N/A"); }
+            });
+        } else if (userRole.startsWith("HOSTEL_")) {
+            api.get("/api/hostel/rooms", new ApiClient.Callback() {
+                @Override public void onSuccess(String res) {
+                    try {
+                        JSONArray arr = new JSONArray(res);
+                        int free = 0;
+                        for (int i = 0; i < arr.length(); i++) free += arr.getJSONObject(i).optInt("available_beds", 0);
+                        attVal.setText(free + " Beds");
+                    } catch (Exception ignored) {}
                 }
+                @Override public void onError(String err) { attVal.setText("Open"); }
             });
         } else {
-            api.get("/api/fees/summary?type=" + homeFeeType, new ApiClient.Callback() {
-                @Override public void onSuccess(String res) {
-                    try {
-                        JSONObject j = new JSONObject(res);
-                        double pending = j.optDouble("pending", 0.0);
-                        if (pending <= 0) {
-                            feeVal.setText("₹0");
-                            feeBadge.setText("Paid");
-                            feeBadge.setBackground(UIHelper.shapeDrawable(MainActivity.this, MuiTheme.Palette.SUCCESS_BG, 0, MuiTheme.Shape.RADIUS_PILL, 0));
-                            feeBadge.setTextColor(MuiTheme.Palette.SUCCESS);
-                        } else {
-                            feeVal.setText("₹" + String.format(Locale.US, "%,.0f", pending));
-                            feeBadge.setText("Pay now");
-                            feeBadge.setBackground(UIHelper.shapeDrawable(MainActivity.this, MuiTheme.Palette.WARNING_BG, 0, MuiTheme.Shape.RADIUS_PILL, 0));
-                            feeBadge.setTextColor(MuiTheme.Palette.WARNING);
-                        }
-                    } catch (Exception ignored) {}
-                }
-                @Override public void onError(String err) {
-                    feeVal.setText("Pending");
-                    feeBadge.setText("Offline");
-                }
-            });
+            attVal.setText(userRole.replace("_", " "));
         }
+
+        String feeEndpointType = userRole.startsWith("HOSTEL_") ? "HOSTEL" : "COLLEGE";
+        api.get("/api/fees/summary?type=" + feeEndpointType, new ApiClient.Callback() {
+            @Override public void onSuccess(String res) {
+                try {
+                    JSONObject j = new JSONObject(res);
+                    double pending = j.optDouble("pending", 0.0);
+                    if (pending <= 0) {
+                        feeVal.setText("₹0");
+                        feeBadge.setText("Paid");
+                        feeBadge.setBackground(UIHelper.shapeDrawable(MainActivity.this, MuiTheme.Palette.SUCCESS_BG, 0, MuiTheme.Shape.RADIUS_PILL, 0));
+                        feeBadge.setTextColor(MuiTheme.Palette.SUCCESS);
+                    } else {
+                        feeVal.setText("₹" + String.format(Locale.US, "%,.0f", pending));
+                        feeBadge.setText("Pay now");
+                        feeBadge.setBackground(UIHelper.shapeDrawable(MainActivity.this, MuiTheme.Palette.WARNING_BG, 0, MuiTheme.Shape.RADIUS_PILL, 0));
+                        feeBadge.setTextColor(MuiTheme.Palette.WARNING);
+                    }
+                } catch (Exception ignored) {}
+            }
+            @Override public void onError(String err) {
+                feeVal.setText("Pending");
+                feeBadge.setText("Offline");
+            }
+        });
 
         TextView secTitle = UIHelper.createTitle(this, "Campus Services", 18);
         secTitle.setPadding(UIHelper.dp(this, 2), UIHelper.dp(this, 6), 0, UIHelper.dp(this, 10));
@@ -1171,13 +874,21 @@ public class MainActivity extends Activity {
         int sBg = Color.parseColor("#DCFCE7"), sFg = MuiTheme.Palette.SUCCESS;
 
         return Arrays.asList(
-            new HubModule(R.drawable.ic_sparkles, bBg, bFg, "Campus Copilot", "Ask anything about campus", v -> showCopilotDialog()),
+            new HubModule(R.drawable.ic_sparkles, bBg, bFg, "Campus Copilot", "Role-aware AI campus assistant", v -> showCopilotDialog()),
+            new HubModule(R.drawable.ic_calendar, sBg, sFg, "Timetable", "Department & semester schedule", v -> openMobileSection("Timetable", "Database-driven weekly classes", () -> MobileModules.renderTimetable(this, api, mainContentArea))),
+            new HubModule(R.drawable.ic_chart, sBg, sFg, "Attendance", "Live subject-wise 75% tracker", v -> showAttendanceSection()),
+            new HubModule(R.drawable.ic_trophy, gBg, gFg, "Hackathon Credits", "Submit & approve attendance credits", v -> openMobileSection("Hackathon Credits", "Automated attendance exemption workflow", () -> MobileModules.renderHackathons(this, api, mainContentArea, userRole, () -> openMobileSection("Hackathon Credits", "Automated attendance exemption workflow", () -> MobileModules.renderHackathons(this, api, mainContentArea, userRole, null))))),
+            new HubModule(R.drawable.ic_nav_academics, bBg, bFg, "Examinations", "Schedule, hall seating & results", v -> openMobileSection("Examinations", "Timetable, seating & published results", () -> MobileModules.renderExams(this, api, mainContentArea))),
+            new HubModule(R.drawable.ic_sparkles, gBg, gFg, "Quizzes & Leaderboard", "Timed MCQ tests & live rankings", v -> openMobileSection("Quizzes", "Online assessments & leaderboards", () -> MobileModules.renderQuizzes(this, api, mainContentArea, userRole, () -> openMobileSection("Quizzes", "Online assessments & leaderboards", () -> MobileModules.renderQuizzes(this, api, mainContentArea, userRole, null))))),
+            new HubModule(R.drawable.ic_check_circle, sBg, sFg, "Health Desk", "Medical slots & appointments", v -> openMobileSection("Health Desk", "Clinic availability & appointments", () -> MobileModules.renderHealthDesk(this, api, mainContentArea, userRole, () -> openMobileSection("Health Desk", "Clinic availability & appointments", () -> MobileModules.renderHealthDesk(this, api, mainContentArea, userRole, null))))),
+            new HubModule(R.drawable.ic_building, bBg, bFg, "Hostel Portal", "Rooms, occupancy, leave & complaints", v -> openMobileSection("Hostel Portal", "Residence & warden operations", () -> MobileModules.renderHostelPortal(this, api, mainContentArea, userRole, () -> openMobileSection("Hostel Portal", "Residence & warden operations", () -> MobileModules.renderHostelPortal(this, api, mainContentArea, userRole, null))))),
+            new HubModule(R.drawable.ic_building, gBg, gFg, "Campus Map", "Configurable buildings & directions", v -> openMobileSection("Campus Map", "Search locations & accessible routes", () -> MobileModules.renderCampusMap(this, api, mainContentArea))),
             new HubModule(R.drawable.ic_calendar, sBg, sFg, "Bookings", "Reserve labs, halls & venues", v -> showBookingsSection()),
             new HubModule(R.drawable.ic_building, gBg, gFg, "Digital Twin", "Live room & lab occupancy", v -> showDigitalTwinSection()),
             new HubModule(R.drawable.ic_chart, bBg, bFg, "Campus Pulse", "Utilization & peak facilities", v -> showCampusPulseSection()),
             new HubModule(R.drawable.ic_wrench, gBg, gFg, "What-If Planner", "Simulate room conflicts", v -> showWhatIfDialog()),
             new HubModule(R.drawable.ic_bus, sBg, sFg, "Bus Routing", "Shuttles & city routes", v -> showTransportSection()),
-            new HubModule(R.drawable.ic_book, bBg, bFg, "Library", "Search & reserve books", v -> showLibrarySection()),
+            new HubModule(R.drawable.ic_book, bBg, bFg, "Library", "Search, borrow & return books", v -> showLibrarySection()),
             new HubModule(R.drawable.ic_trophy, gBg, gFg, "Sports", "Tournaments & campus teams", v -> showSportsSection()),
             new HubModule(R.drawable.ic_sparkles, bBg, bFg, "Technical Events", "Hackathons & seminars", v -> showTechnicalEventsSection()),
             new HubModule(R.drawable.ic_tag, sBg, sFg, "Lost & Found", "Report & claim missing items", v -> showLostFoundSection()),
@@ -1185,11 +896,15 @@ public class MainActivity extends Activity {
             new HubModule(R.drawable.ic_calendar, bBg, bFg, "Events & Fests", "Academic & cultural calendar", v -> showEventsSection()),
             new HubModule(R.drawable.ic_tag, sBg, sFg, "Skill Matching", "Elective recommendations", v -> showSkillMatchingSection()),
             new HubModule(R.drawable.ic_building, bBg, bFg, "Resources", "Labs & auditorium status", v -> showResourcesSection()),
-            new HubModule(R.drawable.ic_book, gBg, gFg, "Study Notes", "Download unit PDFs", v -> showNotesSection()),
-            new HubModule(R.drawable.ic_calendar, sBg, sFg, "Assignments", "Coursework & deadlines", v -> showAssignmentsSection()),
-            new HubModule(R.drawable.ic_nav_academics, bBg, bFg, "My Courses", "Enrolled subjects & credits", v -> showCoursesSection()),
-            new HubModule(R.drawable.ic_chart, sBg, sFg, "Attendance", "Subject-wise 75% tracker", v -> showAttendanceSection())
+            new HubModule(R.drawable.ic_book, gBg, gFg, "Study Notes", "Course materials & notes", v -> showNotesSection()),
+            new HubModule(R.drawable.ic_calendar, sBg, sFg, "Assignments", "Coursework & submissions", v -> showAssignmentsSection()),
+            new HubModule(R.drawable.ic_nav_academics, bBg, bFg, "My Courses", "Enrolled subjects & credits", v -> showCoursesSection())
         );
+    }
+
+    private void openMobileSection(String title, String subtitle, Runnable renderer) {
+        renderSectionHeader(title, subtitle);
+        if (renderer != null) renderer.run();
     }
 
     private void renderHubList(LinearLayout container, List<HubModule> allModules, String query) {
@@ -1211,6 +926,7 @@ public class MainActivity extends Activity {
     }
 
     private void renderSectionHeader(String title, String subtitle) {
+        inRootTab = false;
         setStatusBarColorSafe(MuiTheme.Palette.BG_DEFAULT, true);
         mainContentArea.removeAllViews();
         int p = UIHelper.dp(this, 16);
@@ -1678,14 +1394,6 @@ public class MainActivity extends Activity {
                         card.addView(meta);
                         card.addView(UIHelper.createSubtitle(MainActivity.this, "Coordinator: " + se.optString("student_coordinator", ""), 12));
 
-                        Button regBtn = UIHelper.createPrimaryButton(MainActivity.this, "Register", MuiTheme.Palette.BLUE_MAIN);
-                        regBtn.setTextSize(12);
-                        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                        rlp.setMargins(0, UIHelper.dp(MainActivity.this, 10), 0, 0);
-                        regBtn.setLayoutParams(rlp);
-                        regBtn.setOnClickListener(v -> Toast.makeText(MainActivity.this, "Registered for " + se.optString("title", ""), Toast.LENGTH_SHORT).show());
-                        card.addView(regBtn);
-
                         list.addView(card);
                     }
                 } catch (Exception ignored) {}
@@ -1705,6 +1413,30 @@ public class MainActivity extends Activity {
                         sub.setPadding(0, UIHelper.dp(MainActivity.this, 4), 0, UIHelper.dp(MainActivity.this, 2));
                         card.addView(sub);
                         card.addView(UIHelper.createSubtitle(MainActivity.this, s.optString("description", ""), 12));
+                        Button regBtn = UIHelper.createPrimaryButton(MainActivity.this, "Register for Sport", MuiTheme.Palette.BLUE_MAIN);
+                        regBtn.setTextSize(12);
+                        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        rlp.setMargins(0, UIHelper.dp(MainActivity.this, 10), 0, 0);
+                        regBtn.setLayoutParams(rlp);
+                        String sportId = s.optString("id", "");
+                        regBtn.setOnClickListener(v -> {
+                            regBtn.setEnabled(false);
+                            try {
+                                JSONObject req = new JSONObject();
+                                req.put("sport_id", sportId);
+                                api.post("/api/sports/registrations", req.toString(), new ApiClient.Callback() {
+                                    @Override public void onSuccess(String r) {
+                                        regBtn.setText("Registered");
+                                        Toast.makeText(MainActivity.this, "Registered for " + s.optString("name", ""), Toast.LENGTH_SHORT).show();
+                                    }
+                                    @Override public void onError(String err) {
+                                        regBtn.setEnabled(true);
+                                        Toast.makeText(MainActivity.this, err, Toast.LENGTH_LONG).show();
+                                    }
+                                });
+                            } catch (Exception ignored) { regBtn.setEnabled(true); }
+                        });
+                        card.addView(regBtn);
                         list.addView(card);
                     }
                 } catch (Exception ignored) {}
@@ -1743,7 +1475,23 @@ public class MainActivity extends Activity {
                         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                         rlp.setMargins(0, UIHelper.dp(MainActivity.this, 10), 0, 0);
                         regBtn.setLayoutParams(rlp);
-                        regBtn.setOnClickListener(v -> Toast.makeText(MainActivity.this, "Registered for " + te.optString("title", ""), Toast.LENGTH_SHORT).show());
+                        regBtn.setOnClickListener(v -> {
+                            regBtn.setEnabled(false);
+                            try {
+                                JSONObject req = new JSONObject();
+                                req.put("event_id", te.optString("id", ""));
+                                api.post("/api/technical-events/registrations", req.toString(), new ApiClient.Callback() {
+                                    @Override public void onSuccess(String r) {
+                                        regBtn.setText("Registered");
+                                        Toast.makeText(MainActivity.this, "Registered for " + te.optString("title", ""), Toast.LENGTH_SHORT).show();
+                                    }
+                                    @Override public void onError(String err) {
+                                        regBtn.setEnabled(true);
+                                        Toast.makeText(MainActivity.this, err, Toast.LENGTH_LONG).show();
+                                    }
+                                });
+                            } catch (Exception ignored) { regBtn.setEnabled(true); }
+                        });
                         card.addView(regBtn);
 
                         list.addView(card);
@@ -1868,12 +1616,30 @@ public class MainActivity extends Activity {
             card.addView(meta);
             card.addView(UIHelper.createSubtitle(this, category + " · ISBN " + isbn, 12));
 
-            Button borrowBtn = UIHelper.createTonalButton(this, "Reserve Book", MuiTheme.Palette.SKY_SOFT, MuiTheme.Palette.BLUE_DARK);
+            Button borrowBtn = UIHelper.createTonalButton(this, avail > 0 ? "Borrow Book (14d)" : "Unavailable", MuiTheme.Palette.SKY_SOFT, MuiTheme.Palette.BLUE_DARK);
+            borrowBtn.setEnabled(avail > 0);
             borrowBtn.setTextSize(12);
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             blp.setMargins(0, UIHelper.dp(this, 10), 0, 0);
             borrowBtn.setLayoutParams(blp);
-            borrowBtn.setOnClickListener(v -> Toast.makeText(this, "Reserved. Collect from Shelf " + shelf, Toast.LENGTH_LONG).show());
+            String bookId = book.optString("id", "");
+            borrowBtn.setOnClickListener(v -> {
+                borrowBtn.setEnabled(false);
+                try {
+                    JSONObject req = new JSONObject();
+                    req.put("id", bookId);
+                    api.post("/api/borrow", req.toString(), new ApiClient.Callback() {
+                        @Override public void onSuccess(String r) {
+                            Toast.makeText(MainActivity.this, "Checked out! Collect from Shelf " + shelf, Toast.LENGTH_LONG).show();
+                            showLibrarySection();
+                        }
+                        @Override public void onError(String err) {
+                            borrowBtn.setEnabled(avail > 0);
+                            Toast.makeText(MainActivity.this, err, Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } catch (Exception ignored) { borrowBtn.setEnabled(true); }
+            });
             card.addView(borrowBtn);
 
             list.addView(card);
@@ -2191,7 +1957,38 @@ public class MainActivity extends Activity {
 
                         Button subBtn = UIHelper.createPrimaryButton(MainActivity.this, "Submit Work", MuiTheme.Palette.BLUE_MAIN);
                         subBtn.setTextSize(12);
-                        subBtn.setOnClickListener(v -> Toast.makeText(MainActivity.this, "Assignment submitted", Toast.LENGTH_SHORT).show());
+                        String assignmentId = a.optString("id", "");
+                        subBtn.setOnClickListener(v -> {
+                            LinearLayout b = new LinearLayout(MainActivity.this);
+                            Dialog d = MobileModules.createDialog(MainActivity.this, b);
+                            b.addView(UIHelper.createTitle(MainActivity.this, "Submit: " + a.optString("title", "Assignment"), 17));
+                            EditText noteF = UIHelper.createInputField(MainActivity.this, "Submission notes", false);
+                            EditText linkF = UIHelper.createInputField(MainActivity.this, "GitHub / Drive URL", false);
+                            UIHelper.addLabeledInput(MainActivity.this, b, "Notes", noteF);
+                            UIHelper.addLabeledInput(MainActivity.this, b, "Link", linkF);
+                            Button send = UIHelper.createPrimaryButton(MainActivity.this, "Submit Assignment", MuiTheme.Palette.BLUE_MAIN);
+                            send.setOnClickListener(x -> {
+                                try {
+                                    JSONObject req = new JSONObject();
+                                    req.put("assignment_id", assignmentId);
+                                    req.put("submission_note", noteF.getText().toString().trim());
+                                    req.put("submission_link", linkF.getText().toString().trim());
+                                    api.post("/api/assignments/submissions", req.toString(), new ApiClient.Callback() {
+                                        @Override public void onSuccess(String ok) {
+                                            d.dismiss();
+                                            subBtn.setText("Submitted");
+                                            subBtn.setEnabled(false);
+                                            Toast.makeText(MainActivity.this, "Assignment submitted to database", Toast.LENGTH_SHORT).show();
+                                        }
+                                        @Override public void onError(String err) {
+                                            Toast.makeText(MainActivity.this, err, Toast.LENGTH_LONG).show();
+                                        }
+                                    });
+                                } catch (Exception ignored) {}
+                            });
+                            b.addView(send);
+                            d.show();
+                        });
                         card.addView(subBtn);
 
                         list.addView(card);
@@ -2246,30 +2043,55 @@ public class MainActivity extends Activity {
     // MODULE 18: ATTENDANCE
     // ==========================================
     private void showAttendanceSection() {
-        renderSectionHeader("Attendance", "Subject-wise attendance and 75% threshold");
+        renderSectionHeader("Attendance", "Live database attendance and 75% threshold");
+        Button hkBtn = UIHelper.createPrimaryButton(this, "Hackathon Attendance Credits", MuiTheme.Palette.BLUE_MAIN);
+        hkBtn.setOnClickListener(v -> openMobileSection("Hackathon Credits", "Submit & verify hackathon exemptions", () -> MobileModules.renderHackathons(this, api, mainContentArea, userRole, () -> showAttendanceSection())));
+        mainContentArea.addView(hkBtn);
 
-        String[][] subs = {
-            {"CS301 Object-Oriented Programming", "88", "28/32 classes", "Eligible"},
-            {"CS302 Operating Systems", "82", "24/29 classes", "Eligible"},
-            {"DS303 Data Structures", "76", "22/29 classes", "Borderline"},
-            {"DS401 Applied Data Science", "91", "30/33 classes", "Eligible"}
-        };
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0, UIHelper.dp(this, 10), 0, 0);
+        mainContentArea.addView(list);
 
-        for (String[] s : subs) {
-            LinearLayout card = UIHelper.createCard(this);
-            int pctVal = Integer.parseInt(s[1]);
-            boolean ok = !"Borderline".equals(s[3]);
-
-            card.addView(UIHelper.createBadge(this, s[1] + "% · " + s[3], ok));
-
-            TextView title = UIHelper.createTitle(this, s[0], 15);
-            title.setPadding(0, UIHelper.dp(this, 8), 0, UIHelper.dp(this, 2));
-            card.addView(title);
-
-            card.addView(UIHelper.createSubtitle(this, s[2], 12));
-            card.addView(UIHelper.createGlassProgressBar(this, pctVal, ok ? MuiTheme.Palette.BLUE_MAIN : MuiTheme.Palette.WARNING));
-            mainContentArea.addView(card);
-        }
+        api.get("/api/data?table=attendance", new ApiClient.Callback() {
+            @Override public void onSuccess(String res) {
+                try {
+                    JSONArray arr = new JSONArray(res);
+                    java.util.Map<String, int[]> byCourse = new java.util.LinkedHashMap<>();
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject r = arr.getJSONObject(i);
+                        String course = r.optString("course", "General");
+                        int[] counts = byCourse.computeIfAbsent(course, k -> new int[2]);
+                        counts[1]++;
+                        if ("Present".equalsIgnoreCase(r.optString("status", ""))) counts[0]++;
+                    }
+                    if (byCourse.isEmpty()) {
+                        LinearLayout empty = UIHelper.createCard(MainActivity.this);
+                        empty.addView(UIHelper.createSubtitle(MainActivity.this, "No attendance records recorded yet.", 13));
+                        list.addView(empty);
+                        return;
+                    }
+                    for (var entry : byCourse.entrySet()) {
+                        int p = entry.getValue()[0], t = entry.getValue()[1];
+                        int pctVal = Math.round(p * 100f / Math.max(1, t));
+                        boolean ok = pctVal >= 75;
+                        LinearLayout card = UIHelper.createCard(MainActivity.this);
+                        card.addView(UIHelper.createBadge(MainActivity.this, pctVal + "% · " + (ok ? "Eligible" : "Below 75%"), ok));
+                        TextView title = UIHelper.createTitle(MainActivity.this, entry.getKey(), 15);
+                        title.setPadding(0, UIHelper.dp(MainActivity.this, 8), 0, UIHelper.dp(MainActivity.this, 2));
+                        card.addView(title);
+                        card.addView(UIHelper.createSubtitle(MainActivity.this, p + "/" + t + " sessions present", 12));
+                        card.addView(UIHelper.createGlassProgressBar(MainActivity.this, pctVal, ok ? MuiTheme.Palette.BLUE_MAIN : MuiTheme.Palette.WARNING));
+                        list.addView(card);
+                    }
+                } catch (Exception ignored) {}
+            }
+            @Override public void onError(String err) {
+                LinearLayout card = UIHelper.createCard(MainActivity.this);
+                card.addView(UIHelper.createSubtitle(MainActivity.this, "Could not load attendance: " + err, 13));
+                list.addView(card);
+            }
+        });
     }
 
     // ==========================================
@@ -2278,23 +2100,13 @@ public class MainActivity extends Activity {
     private void loadFeesTab() {
         mainContentArea.addView(createPageHeader("Fees & Payments"));
 
-        if ("FACULTY".equals(userRole)) {
-            LinearLayout infoCard = UIHelper.createCard(this);
-            infoCard.addView(UIHelper.createTitle(this, "Faculty Account", 16));
-            infoCard.addView(UIHelper.createSubtitle(this, "Fee payments and student ledgers apply to Student, Hostel Student, and Administrator accounts.", 13));
-            mainContentArea.addView(infoCard);
-            return;
-        }
-
-        final String feeType = userRole.startsWith("HOSTEL_") ? "HOSTEL" : "COLLEGE";
-
         LinearLayout summaryCard = UIHelper.createGlassCard(
             this,
             MuiTheme.Palette.GLASS_DARK,
             MuiTheme.Palette.GLASS_BORDER_DARK,
             MuiTheme.Shape.RADIUS_XL
         );
-        summaryCard.addView(UIHelper.createBadge(this, "HOSTEL".equals(feeType) ? "Hostel Fees 2026" : "Term Fees 2026", UIHelper.BadgeTone.BLUE));
+        summaryCard.addView(UIHelper.createBadge(this, "Term Fees 2026", UIHelper.BadgeTone.BLUE));
 
         TextView amountTitle = UIHelper.createTitle(this, "Loading...", 28);
         amountTitle.setTextColor(Color.WHITE);
@@ -2330,6 +2142,7 @@ public class MainActivity extends Activity {
         historyCard.addView(historyList);
         mainContentArea.addView(historyCard);
 
+        final String feeType = userRole.startsWith("HOSTEL_") ? "HOSTEL" : "COLLEGE";
         api.get("/api/fees/summary?type=" + feeType, new ApiClient.Callback() {
             @Override public void onSuccess(String response) {
                 try {
@@ -2347,7 +2160,7 @@ public class MainActivity extends Activity {
                         amountTitle.setText("₹" + String.format(Locale.US, "%,.2f", pending));
                         payButton.setVisibility(View.VISIBLE);
                         payButton.setText("Pay ₹" + String.format(Locale.US, "%,.0f", pending));
-                        payButton.setOnClickListener(v -> showPaymentGatewayDialog(pending, feeType, "HOSTEL".equals(feeType) ? "Hostel Fee" : "Academic Term Fee"));
+                        payButton.setOnClickListener(v -> showPaymentGatewayDialog(pending, feeType, "HOSTEL".equals(feeType) ? "Hostel Residence Fee" : "Academic Term Fee"));
                     }
 
                     statsRow1.removeAllViews();
@@ -2937,55 +2750,6 @@ public class MainActivity extends Activity {
     }
 
     private void showEditProfileDialog() {
-        LinearLayout layout = new LinearLayout(this);
-        Dialog dialog = createMaterialDialog(layout);
-
-        layout.addView(UIHelper.createTitle(this, "Edit Profile", 19));
-        TextView sub = UIHelper.createSubtitle(this, "Update your directory details", 12);
-        sub.setPadding(0, UIHelper.dp(this, 2), 0, UIHelper.dp(this, 14));
-        layout.addView(sub);
-
-        EditText lnInput = UIHelper.createInputField(this, "https://www.linkedin.com/in/yourname", false);
-        lnInput.setText("https://www.linkedin.com/in/" + studentName.toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "-"));
-        UIHelper.addLabeledInput(this, layout, "LinkedIn URL", lnInput);
-
-        EditText ghInput = UIHelper.createInputField(this, "https://github.com/yourusername", false);
-        ghInput.setText("https://github.com/" + userUsername);
-        UIHelper.addLabeledInput(this, layout, "GitHub URL", ghInput);
-
-        EditText skInput = UIHelper.createInputField(this, "Java, Python, Android...", false);
-        skInput.setText("Java, Python, Android, SQL, Machine Learning");
-        UIHelper.addLabeledInput(this, layout, "Skills", skInput);
-
-        Button saveBtn = UIHelper.createPrimaryButton(this, "Save Changes", MuiTheme.Palette.BLUE_MAIN);
-        saveBtn.setOnClickListener(v -> {
-            try {
-                JSONObject updateReq = new JSONObject();
-                updateReq.put("linkedin", lnInput.getText().toString().trim());
-                updateReq.put("github", ghInput.getText().toString().trim());
-                updateReq.put("skills", skInput.getText().toString().trim());
-
-                api.post("/api/profile/update", updateReq.toString(), new ApiClient.Callback() {
-                    @Override public void onSuccess(String response) {
-                        dialog.dismiss();
-                        Toast.makeText(MainActivity.this, "Profile saved", Toast.LENGTH_SHORT).show();
-                        loadConnectTab();
-                    }
-                    @Override public void onError(String error) {
-                        Toast.makeText(MainActivity.this, "Save failed: " + error, Toast.LENGTH_LONG).show();
-                    }
-                });
-            } catch (Exception ignored) {}
-        });
-        layout.addView(saveBtn);
-
-        Button cancelBtn = UIHelper.createTonalButton(this, "Cancel", MuiTheme.Palette.SKY_SOFT, MuiTheme.Palette.BLUE_DARK);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(0, UIHelper.dp(this, 8), 0, 0);
-        cancelBtn.setLayoutParams(clp);
-        cancelBtn.setOnClickListener(v -> dialog.dismiss());
-        layout.addView(cancelBtn);
-
-        dialog.show();
+        MobileModules.showFullProfileDialog(this, api, studentName, userUsername, this::loadConnectTab);
     }
 }

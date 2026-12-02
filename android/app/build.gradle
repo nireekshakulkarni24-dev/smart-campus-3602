@@ -1,7 +1,20 @@
 plugins { id 'com.android.application' }
 
-def configuredBackendUrl = (project.findProperty('SMARTCAMPUS_BACKEND_URL') ?: System.getenv('SMARTCAMPUS_BACKEND_URL') ?: 'https://smartcampus360-backend.onrender.com').toString().trim()
-def configuredFirebaseKey = (project.findProperty('SMARTCAMPUS_FIREBASE_API_KEY') ?: System.getenv('SMARTCAMPUS_FIREBASE_API_KEY') ?: '').toString().trim()
+def configuredBackendUrl = (
+    project.findProperty('PROD_API_URL')
+        ?: project.findProperty('SMARTCAMPUS_BACKEND_URL')
+        ?: System.getenv('PROD_API_URL')
+        ?: System.getenv('SMARTCAMPUS_BACKEND_URL')
+        ?: 'https://smartcampus360-backend.onrender.com'
+).toString().trim()
+
+def configuredFirebaseKey = (
+    project.findProperty('SMARTCAMPUS_FIREBASE_API_KEY')
+        ?: System.getenv('SMARTCAMPUS_FIREBASE_API_KEY')
+        ?: ''
+).toString().trim()
+
+def allowDevOverride = 'true'.equalsIgnoreCase((project.findProperty('ALLOW_DEV_OVERRIDE') ?: 'false').toString().trim())
 
 android {
     namespace 'com.smartcampus.mobile'
@@ -18,8 +31,11 @@ android {
         versionCode 2
         versionName '2.0.0'
         buildConfigField 'String', 'BACKEND_BASE_URL', "\"${configuredBackendUrl.replace('"', '\\"')}\""
+        buildConfigField 'String', 'API_BASE_URL', "\"${configuredBackendUrl.replace('"', '\\"')}\""
         buildConfigField 'String', 'FIREBASE_API_KEY', "\"${configuredFirebaseKey.replace('"', '\\"')}\""
+        buildConfigField 'boolean', 'ALLOW_SERVER_OVERRIDE', "${allowDevOverride}"
     }
+
     signingConfigs {
         release {
             def ksFile = project.findProperty('RELEASE_STORE_FILE')
@@ -31,17 +47,26 @@ android {
             }
         }
     }
+
     buildTypes {
+        debug {
+            buildConfigField 'String', 'API_BASE_URL', "\"${configuredBackendUrl.replace('"', '\\"')}\""
+            buildConfigField 'boolean', 'ALLOW_SERVER_OVERRIDE', "${allowDevOverride}"
+        }
         release {
             minifyEnabled false
+            buildConfigField 'String', 'API_BASE_URL', "\"${configuredBackendUrl.replace('"', '\\"')}\""
+            buildConfigField 'boolean', 'ALLOW_SERVER_OVERRIDE', 'false'
             if (project.findProperty('RELEASE_STORE_FILE')) {
                 signingConfig signingConfigs.release
             }
         }
     }
+
     lint {
         checkReleaseBuilds = false
     }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

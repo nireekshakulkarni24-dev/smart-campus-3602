@@ -8,12 +8,10 @@ import javax.imageio.ImageIO;import javax.crypto.Cipher;import javax.crypto.Mac;
 import java.awt.image.BufferedImage;import java.io.*;import java.net.*;import java.nio.*;import java.nio.charset.StandardCharsets;import java.nio.file.*;import java.security.*;import java.time.*;import java.util.*;import java.util.concurrent.*;
 
 public class SmartCampusServer {
- static int PORT=8080;
- static final Path DATA=Paths.get(System.getenv("SMARTCAMPUS_DATA_DIR")!=null&&!System.getenv("SMARTCAMPUS_DATA_DIR").isBlank()?System.getenv("SMARTCAMPUS_DATA_DIR"):"data");
- static final Path DB=DATA.resolve("store.db");
+ static int PORT=8080; static final Path DATA=Paths.get(System.getenv("SMARTCAMPUS_DATA_DIR")!=null&&!System.getenv("SMARTCAMPUS_DATA_DIR").isBlank()?System.getenv("SMARTCAMPUS_DATA_DIR"):"data"); static final Path DB=DATA.resolve("store.db");
  static final Object LOCK=new Object(); static Map<String,List<Map<String,String>>> tables=new LinkedHashMap<>();
  static final Map<String,Map<String,String>> SESSIONS=new ConcurrentHashMap<>();
- static final long SESSION_TTL=30L*24*60*60*1000;
+ static final long SESSION_TTL=8L*60*60*1000;
  static final BookingService BOOKING_SERVICE=new BookingService();
  static final AttendanceService ATTENDANCE_SERVICE=new AttendanceService();
  static final CampusPulseService PULSE_SERVICE=new CampusPulseService();
@@ -21,22 +19,13 @@ public class SmartCampusServer {
  static final SkillMatcher SKILL_MATCHER=new SkillMatcher();
  static final ExplanationEngine EXPLANATION_ENGINE=new ExplanationEngine();
  static final CampusGraph CAMPUS_GRAPH=new CampusGraph();
- public static void main(String[] a)throws Exception{
-  String envPort=System.getenv("PORT");
-  if(a.length>0)PORT=Integer.parseInt(a[0]);
-  else if(envPort!=null&&!envPort.isBlank())PORT=Integer.parseInt(envPort.trim());
-  Files.createDirectories(DATA.resolve("notes"));load();seed();restoreSessions();
-  HttpServer s=HttpServer.create(new InetSocketAddress("0.0.0.0",PORT),0);
-  s.createContext("/",SmartCampusServer::handle);
-  s.setExecutor(Executors.newFixedThreadPool(16));
-  System.out.println("Smart Campus 360: http://0.0.0.0:"+PORT);
-  s.start();
- }
- static void load()throws Exception{if(!Files.exists(DB))return;for(String line:Files.readAllLines(DB)){String[] p=line.split("\\t",-1);if(p.length<3)continue;tables.computeIfAbsent(p[0],k->new ArrayList<>()).add(parse(p[1],p[2]));}}
- static void save()throws Exception{List<String> out=new ArrayList<>();for(var e:tables.entrySet())for(var r:e.getValue())out.add(e.getKey()+"\t"+r.getOrDefault("id","")+"\t"+encode(r));Files.write(DB,out,StandardCharsets.UTF_8);}
- static String encode(Map<String,String> r){StringBuilder b=new StringBuilder();for(var e:r.entrySet()){if(e.getKey().equals("id"))continue;if(b.length()>0)b.append("|");b.append(e.getKey()).append("=").append(e.getValue().replace("\\","\\\\").replace("|","\\p").replace("=","\\e").replace("\n","\\n"));}return b.toString();}
+ static final java.util.concurrent.atomic.AtomicLong DATA_VERSION=new java.util.concurrent.atomic.AtomicLong(1);
+ public static void main(String[] a)throws Exception{String envPort=System.getenv("PORT");if(envPort!=null&&!envPort.isBlank())PORT=Integer.parseInt(envPort.trim());if(a.length>0)PORT=Integer.parseInt(a[0]);Files.createDirectories(DATA.resolve("notes"));load();seed();HttpServer s=HttpServer.create(new InetSocketAddress("0.0.0.0",PORT),0);s.createContext("/",SmartCampusServer::handle);s.setExecutor(Executors.newFixedThreadPool(16));System.out.println("Smart Campus 360: http://0.0.0.0:"+PORT+" (data="+DATA.toAbsolutePath()+")");s.start();}
+ static void load()throws Exception{if(!Files.exists(DB))return;for(String line:Files.readAllLines(DB)){String[] p=line.split("\\t",-1);if(p.length<3)continue;tables.computeIfAbsent(p[0],k->new ArrayList<>()).add(parse(p[1],p[2]));}long now=System.currentTimeMillis();for(var s:tables.getOrDefault("sessions",List.of())){try{if(Long.parseLong(s.getOrDefault("expires","0"))>=now&&!s.getOrDefault("token","").isBlank())SESSIONS.put(s.get("token"),new LinkedHashMap<>(s));}catch(Exception ignored){}}}
+ static void save()throws Exception{List<String> out=new ArrayList<>();for(var e:tables.entrySet())for(var r:e.getValue())out.add(e.getKey()+"\t"+r.getOrDefault("id","")+"\t"+encode(r));Files.write(DB,out,StandardCharsets.UTF_8);DATA_VERSION.incrementAndGet();}
+ static String encode(Map<String,String> r){StringBuilder b=new StringBuilder();for(var e:r.entrySet()){if(e.getKey().equals("id"))continue;if(b.length()>0)b.append("|");String v=e.getValue()==null?"":e.getValue();b.append(e.getKey()).append("=").append(v.replace("\\","\\\\").replace("|","\\p").replace("=","\\e").replace("\r","").replace("\n","\\n"));}return b.toString();}
  static Map<String,String> parse(String id,String s){Map<String,String> r=new LinkedHashMap<>();r.put("id",id);String[] x=s.split("(?<!\\\\)\\|",-1);for(String q:x){int k=q.indexOf('=');if(k<0)continue;r.put(q.substring(0,k),q.substring(k+1).replace("\\n","\n").replace("\\e","=").replace("\\p","|").replace("\\\\","\\"));}return r;}
- static void seed()throws Exception{if(!tables.isEmpty()){migrate();ensureModuleData();securePasswords();save();loadBookingObjects();return;}
+ static void seed()throws Exception{if(!tables.isEmpty()){migrate();ensureModuleData();CampusDataSeeder.ensureAll();securePasswords();save();loadBookingObjects();return;}
   add("users",m("username","admin","password","admin","role","ADMIN","name","Administrator"));add("users",m("username","faculty","password","faculty","role","FACULTY","name","Dr. Ananya Rao"));add("users",m("username","student","password","student","role","STUDENT","name","Aditya Verma"));
   add("students",m("name","Aditya Verma","email","aditya@example.com","course","CS-DS","year","2","skills","Java,Python,SQL,Data Science"));add("students",m("name","Rahul Kumar","email","rahul@example.com","course","CS","year","2","skills","Java,Web,DBMS"));add("students",m("name","Sneha Patel","email","sneha@example.com","course","AI-DS","year","3","skills","Python,ML,Statistics"));add("students",m("name","Rohan Desai","email","rohan@example.com","course","CS","year","2","skills","Java,Kotlin,Android"));add("students",m("name","Riya Sharma","email","riya@example.com","course","AI-DS","year","3","skills","Python,TensorFlow,Data Science"));add("students",m("name","Aarav Nair","email","aarav@example.com","course","CS-DS","year","2","skills","Python,SQL,Data Analytics"));
   add("faculty",m("name","Dr. Ananya Rao","email","ananya@example.com","department","Computer Science"));add("faculty",m("name","Prof. Kiran M","email","kiran@example.com","department","Data Science"));
@@ -51,7 +40,7 @@ public class SmartCampusServer {
   add("buses",m("bus","BUS-01","route","Hostel → Main Gate → Block A → Block C","status","ON TIME","eta","6 min"));add("buses",m("bus","BUS-02","route","Main Gate → Library → Block B → Hostel","status","DELAYED","eta","14 min"));add("buses",m("bus","BUS-03","route","Hostel → Sports Complex → Block A","status","ON TIME","eta","9 min"));
   add("lostfound",m("item","Black Wallet","type","LOST","location","Library","date","2026-09-26","status","LOST","reported_by","Aditya Verma","description","Black wallet with student card"));add("lostfound",m("item","USB Drive","type","FOUND","location","Computer Lab 1","date","2026-09-26","status","FOUND","reported_by","Rahul Kumar","description","32GB black USB drive"));
   add("maintenance",m("equipment","Projector - Block A 201","resource","Computer Lab 1","usage_hours","188","last_maintenance","2026-07-15","threshold_hours","200","status","HEALTHY"));add("maintenance",m("equipment","AC - Seminar Hall","resource","Seminar Hall","usage_hours","420","last_maintenance","2026-06-01","threshold_hours","400","status","MAINTENANCE DUE"));add("maintenance",m("equipment","Smart Board - C302","resource","Smart Classroom C302","usage_hours","95","last_maintenance","2026-08-20","threshold_hours","300","status","HEALTHY"));
-  ensureCityBuses();ensureModuleData();securePasswords();save(); loadBookingObjects(); }
+  ensureCityBuses();ensureModuleData();CampusDataSeeder.ensureAll();securePasswords();save(); loadBookingObjects(); }
  static void loadBookingObjects(){ synchronized(BOOKING_SERVICE){ for(var r:tables.getOrDefault("bookings",List.of())){ try{BOOKING_SERVICE.addBooking(new Booking(r.get("resource"),r.get("date"),r.get("start"),r.get("end"),r.get("user"),r.get("purpose")));}catch(Exception ignored){} } } }
  static void migrate()throws Exception{
   for(var entry:tables.entrySet()){for(var row:entry.getValue()){for(var col:row.entrySet()){if(col.getValue()!=null&&col.getValue().contains("Abhilash N A"))col.setValue(col.getValue().replace("Abhilash N A","Aditya Verma"));if(col.getValue()!=null&&col.getValue().contains("abhilash@example.com"))col.setValue(col.getValue().replace("abhilash@example.com","aditya@example.com"));}}}
@@ -66,24 +55,7 @@ public class SmartCampusServer {
   if(tables.getOrDefault("lostfound",List.of()).isEmpty()){add("lostfound",m("item","Black Wallet","type","LOST","location","Library","date","2026-09-26","status","LOST","reported_by","Aditya Verma","description","Black wallet with student card"));add("lostfound",m("item","USB Drive","type","FOUND","location","Computer Lab 1","date","2026-09-26","status","FOUND","reported_by","Rahul Kumar","description","32GB black USB drive"));}
   if(tables.getOrDefault("maintenance",List.of()).isEmpty()){add("maintenance",m("equipment","Projector - Block A 201","resource","Computer Lab 1","usage_hours","188","last_maintenance","2026-07-15","threshold_hours","200","status","HEALTHY"));add("maintenance",m("equipment","AC - Seminar Hall","resource","Seminar Hall","usage_hours","420","last_maintenance","2026-06-01","threshold_hours","400","status","MAINTENANCE DUE"));add("maintenance",m("equipment","Smart Board - C302","resource","Smart Classroom C302","usage_hours","95","last_maintenance","2026-08-20","threshold_hours","300","status","HEALTHY"));}
   if(tables.getOrDefault("courses",List.of()).stream().noneMatch(x->"DS401".equals(x.get("code"))))add("courses",m("code","DS401","name","Applied Data Science","faculty","Prof. Kiran M","credits","4"));
-  ensureCityBuses();ensureModuleData();ensureUserEmails();securePasswords(); save();
- }
- static void ensureUserEmails(){
-  Map<String,String>defaults=Map.of("admin","admin@smartcampus.edu","faculty","ananya@example.com","student","aditya@example.com","hostelstudent","hostelstudent@smartcampus.edu","warden","warden@smartcampus.edu","hosteladmin","hosteladmin@smartcampus.edu","library","library@smartcampus.edu");
-  for(var u:tables.getOrDefault("users",List.of())){
-   if(u.get("email")==null||u.get("email").isBlank()){
-    String def=defaults.get(u.getOrDefault("username",""));
-    if(def!=null)u.put("email",def);
-    else if(!u.getOrDefault("username","").isBlank())u.put("email",u.get("username")+"@smartcampus.edu");
-   }
-  }
- }
- static void restoreSessions(){
-  long now=System.currentTimeMillis();
-  List<Map<String,String>>rows=tables.get("sessions");
-  if(rows==null)return;
-  rows.removeIf(r->{try{return Long.parseLong(r.getOrDefault("expires","0"))<now;}catch(Exception ex){return true;}});
-  for(var r:rows){String tok=r.get("token");if(tok!=null&&!tok.isBlank())SESSIONS.put(tok,new LinkedHashMap<>(r));}
+  ensureCityBuses();ensureModuleData();securePasswords(); save();
  }
  static void ensureModuleData(){
   if(tables.getOrDefault("gates",List.of()).isEmpty())add("gates",m("gate_number","GATE-01","name","Main Gate","location","Main Entrance","active","true","created_at",LocalDateTime.now().toString()));
@@ -114,7 +86,6 @@ public class SmartCampusServer {
   }
   ensureCampusSamples();
   ensureDefaultFeeStructures();
-  ensureUserEmails();
    if(tables.getOrDefault("attendance",List.of()).size()<12){
     String[][] attendance={{"Rahul Kumar","CS301","2026-10-01","Present"},{"Sneha Patel","CS301","2026-10-01","Present"},{"Meera Hegde","CS301","2026-10-01","Late"},{"Aditya Verma","CS301","2026-10-03","Present"},{"Rahul Kumar","CS302","2026-10-02","Absent"},{"Sneha Patel","AI-DS","2026-10-02","Present"},{"Meera Hegde","DS303","2026-10-04","Present"},{"Kavya Rao","AI-DS","2026-10-04","Present"},{"Nisha Kulkarni","CS-DS","2026-10-05","Absent"},{"Aditya Verma","DS303","2026-10-06","Present"},{"Rohan Desai","CS301","2026-10-06","Present"},{"Kavya Rao","CS302","2026-10-07","Present"}};
     for(String[] record:attendance)if(tables.getOrDefault("attendance",List.of()).stream().noneMatch(row->record[0].equals(row.get("student"))&&record[1].equals(row.get("course"))&&record[2].equals(row.get("date"))))add("attendance",m("student",record[0],"course",record[1],"date",record[2],"status",record[3]));
@@ -172,24 +143,25 @@ public class SmartCampusServer {
  static Map<String,String> m(String...x){Map<String,String> r=new LinkedHashMap<>();for(int i=0;i<x.length;i+=2)r.put(x[i],x[i+1]);return r;}
  static void add(String t,Map<String,String> r){r.putIfAbsent("id",UUID.randomUUID().toString());tables.computeIfAbsent(t,k->new ArrayList<>()).add(r);}
  static void handle(HttpExchange e)throws IOException{
+  e.getResponseHeaders().set("Access-Control-Allow-Origin","*");
+  e.getResponseHeaders().set("Access-Control-Allow-Headers","Content-Type, Authorization");
+  e.getResponseHeaders().set("Access-Control-Allow-Methods","GET, POST, PUT, DELETE, OPTIONS");
+  if("OPTIONS".equalsIgnoreCase(e.getRequestMethod())){e.sendResponseHeaders(204,-1);e.close();return;}
   try{
-   e.getResponseHeaders().set("Access-Control-Allow-Origin","*");
-   e.getResponseHeaders().set("Access-Control-Allow-Headers","Content-Type, Authorization");
-   e.getResponseHeaders().set("Access-Control-Allow-Methods","GET, POST, PUT, DELETE, OPTIONS");
-   if("OPTIONS".equalsIgnoreCase(e.getRequestMethod())){e.sendResponseHeaders(204,-1);return;}
    String p=e.getRequestURI().getPath();
    if(p.equals("/")||p.equals("/index.html")){file(e,"web/index.html","text/html");return;}
-   if(p.startsWith("/web/")){file(e,p.substring(1),mime(p));return;}
+   if(p.startsWith("/web/")){String rel=p.substring(1);if(!rel.contains("..")){file(e,rel,mime(p));return;}}
+   if(!p.startsWith("/api/")&&!p.contains("..")){Path rootAsset=Paths.get("web",p.substring(1));if(Files.isRegularFile(rootAsset)){file(e,rootAsset.toString(),mime(p));return;}}
+   if(CampusModules.handleIfMatched(e,p))return;
    if(p.startsWith("/api/hostel/")){hostelApi(e,p);return;}
    if(p.startsWith("/api/fees/")){feeApi(e,p);return;}
    if(p.startsWith("/api/gate/")){gateApi(e,p);return;}
    if("/api/technical-events".equals(p)){technicalEvents(e);return;}
    if("/api/sports/registrations".equals(p)){sportsRegistrations(e);return;}
-   if(p.startsWith("/api/")&&!Set.of("/api/health","/api/login","/api/register","/api/forgot-password","/api/auth/firebase","/api/logout").contains(p)&&!legacyApiAccess(e,p))return;
+   if(p.startsWith("/api/")&&!Set.of("/api/health","/api/login","/api/register","/api/password-reset","/api/forgot-password","/api/auth/firebase","/api/logout").contains(p)&&!legacyApiAccess(e,p))return;
    switch(p){
     case "/api/health"->send(e,200,obj(m("ok","true","service","Smart Campus 360 API","version","2.0","firebase_configured",String.valueOf(firebaseApiKey()!=null))));
     case "/api/login"->login(e);
-    case "/api/register"->register(e);
     case "/api/forgot-password"->forgotPassword(e);
     case "/api/auth/firebase"->authFirebase(e);
     case "/api/auth/session"->authSession(e);
@@ -248,6 +220,18 @@ public class SmartCampusServer {
   }
   return null;
  }
+ static void ensureRoleProfile(Map<String,String>user,String course,String dept){
+  String role=user.get("role"),name=user.get("name"),email=user.getOrDefault("email",""),username=user.get("username");
+  if("STUDENT".equals(role)){
+   if(tables.getOrDefault("students",List.of()).stream().noneMatch(s->username.equalsIgnoreCase(s.getOrDefault("username",""))||name.equalsIgnoreCase(s.get("name"))||(!email.isBlank()&&email.equalsIgnoreCase(s.getOrDefault("email","")))))
+    add("students",m("username",username,"name",name,"email",email,"course",course.isBlank()?"CS-DS":course,"department",dept.isBlank()?"Computer Science":dept,"semester","1","year","1","skills","Java,Python","data_origin","INSTITUTIONAL"));
+  }else if("FACULTY".equals(role)){
+   if(tables.getOrDefault("faculty",List.of()).stream().noneMatch(f->name.equalsIgnoreCase(f.get("name"))||(!email.isBlank()&&email.equalsIgnoreCase(f.getOrDefault("email","")))))
+    add("faculty",m("name",name,"email",email,"department",dept.isBlank()?"Computer Science":dept));
+  }else if("HOSTEL_STUDENT".equals(role)){
+   hostelProfile(username,name);
+  }
+ }
  static void login(HttpExchange e)throws Exception{
   if(!"POST".equalsIgnoreCase(e.getRequestMethod())){send(e,405,obj(m("ok","false","error","Use POST")));return;}
   String b=read(e);
@@ -263,58 +247,7 @@ public class SmartCampusServer {
    send(e,200,obj(m("ok","true","username",r.get("username"),"email",r.getOrDefault("email",""),"role",r.get("role"),"name",r.get("name"),"token",token)));
    return;
   }
-  send(e,401,obj(m("ok","false","error","Incorrect email or password. Please try again.")));
- }
- static void register(HttpExchange e)throws Exception{
-  if(!"POST".equalsIgnoreCase(e.getRequestMethod())){send(e,405,obj(m("ok","false","error","Use POST")));return;}
-  String b=read(e),name=val(b,"name").trim(),email=val(b,"email").trim().toLowerCase(Locale.ROOT),password=val(b,"password"),role=val(b,"role").trim().toUpperCase(Locale.ROOT);
-  if(role.isBlank())role="STUDENT";
-  if(!Set.of("STUDENT","FACULTY","HOSTEL_STUDENT").contains(role)){send(e,400,obj(m("ok","false","error","Self-registration supports Student, Faculty, or Hostel Student accounts.")));return;}
-  if(name.isBlank()||name.length()>80){send(e,400,obj(m("ok","false","error","Please enter your full name (max 80 characters).")));return;}
-  if(!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")){send(e,400,obj(m("ok","false","error","Please enter a valid email address.")));return;}
-  if(password.length()<6){send(e,400,obj(m("ok","false","error","Password must be at least 6 characters long.")));return;}
-  synchronized(LOCK){
-   if(findUserByIdentifier(email)!=null){send(e,409,obj(m("ok","false","error","An account with this email already exists.")));return;}
-   String base=email.substring(0,email.indexOf('@')).replaceAll("[^a-z0-9._-]","").toLowerCase(Locale.ROOT);
-   if(base.isBlank())base="user";
-   String username=base;int suffix=2;
-   while(findUserByIdentifier(username)!=null){username=base+suffix;suffix++;}
-   Map<String,String>user=m("username",username,"email",email,"password",hashPassword(password),"role",role,"name",name,"active","true","created_at",LocalDateTime.now().toString());
-   add("users",user);
-   ensureRoleProfile(user,val(b,"course").trim(),val(b,"department").trim());
-   save();
-   String token=createSessionToken(user);
-   send(e,201,obj(m("ok","true","username",username,"email",email,"role",role,"name",name,"token",token)));
-  }
- }
- static void ensureRoleProfile(Map<String,String>user,String course,String dept){
-  String role=user.get("role"),name=user.get("name"),email=user.getOrDefault("email",""),username=user.get("username");
-  if("STUDENT".equals(role)){
-   if(tables.getOrDefault("students",List.of()).stream().noneMatch(s->name.equalsIgnoreCase(s.get("name"))||email.equalsIgnoreCase(s.getOrDefault("email",""))))
-    add("students",m("name",name,"email",email,"course",course.isBlank()?"CS-DS":course,"year","1","skills","Java,Python"));
-  }else if("FACULTY".equals(role)){
-   if(tables.getOrDefault("faculty",List.of()).stream().noneMatch(f->name.equalsIgnoreCase(f.get("name"))||email.equalsIgnoreCase(f.getOrDefault("email",""))))
-    add("faculty",m("name",name,"email",email,"department",dept.isBlank()?"Computer Science":dept));
-  }else if("HOSTEL_STUDENT".equals(role)){
-   hostelProfile(username,name);
-  }
- }
- static void forgotPassword(HttpExchange e)throws Exception{
-  if(!"POST".equalsIgnoreCase(e.getRequestMethod())){send(e,405,obj(m("ok","false","error","Use POST")));return;}
-  String email=val(read(e),"email").trim().toLowerCase(Locale.ROOT);
-  if(!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")){send(e,400,obj(m("ok","false","error","Please enter a valid email address.")));return;}
-  String fbKey=firebaseApiKey();
-  if(fbKey!=null){
-   try{
-    String resp=firebaseRequest("accounts:sendOobCode?key="+URLEncoder.encode(fbKey,StandardCharsets.UTF_8),"{\"requestType\":\"PASSWORD_RESET\",\"email\":\""+esc(email)+"\"}");
-    send(e,200,obj(m("ok","true","message","Password reset email sent to "+email+". Check your inbox.")));
-    return;
-   }catch(Exception ex){
-    send(e,400,obj(m("ok","false","error",ex.getMessage())));
-    return;
-   }
-  }
-  send(e,503,obj(m("ok","false","error","Password reset email service is not configured yet. Configure FIREBASE_API_KEY to enable password reset emails.")));
+  send(e,401,obj(m("ok","false","error","Invalid login credentials. Please check and try again.")));
  }
  static String firebaseApiKey(){String k=System.getenv("FIREBASE_API_KEY");return (k==null||k.isBlank())?null:k.trim();}
  static String firebaseRequest(String endpoint,String jsonBody)throws Exception{
@@ -331,6 +264,23 @@ public class SmartCampusServer {
    throw new IllegalStateException(msg.isBlank()?"Firebase authentication failed (HTTP "+code+")":msg);
   }
   return body;
+ }
+ static void forgotPassword(HttpExchange e)throws Exception{
+  if(!"POST".equalsIgnoreCase(e.getRequestMethod())){send(e,405,obj(m("ok","false","error","Use POST")));return;}
+  String email=val(read(e),"email").trim().toLowerCase(Locale.ROOT);
+  if(!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")){send(e,400,obj(m("ok","false","error","Please enter a valid email address.")));return;}
+  String fbKey=firebaseApiKey();
+  if(fbKey!=null){
+   try{
+    firebaseRequest("accounts:sendOobCode?key="+URLEncoder.encode(fbKey,StandardCharsets.UTF_8),"{\"requestType\":\"PASSWORD_RESET\",\"email\":\""+esc(email)+"\"}");
+    send(e,200,obj(m("ok","true","message","Password reset email sent to "+email+". Check your inbox.")));
+    return;
+   }catch(Exception ex){
+    send(e,400,obj(m("ok","false","error",ex.getMessage())));
+    return;
+   }
+  }
+  send(e,503,obj(m("ok","false","error","Password reset email service is not configured yet. Configure FIREBASE_API_KEY or use account password reset.")));
  }
  static void authFirebase(HttpExchange e)throws Exception{
   if(!"POST".equalsIgnoreCase(e.getRequestMethod())){send(e,405,obj(m("ok","false","error","Use POST")));return;}
@@ -355,6 +305,7 @@ public class SmartCampusServer {
     user=m("username",username,"email",email,"password",hashPassword(UUID.randomUUID().toString()),"role",reqRole,"name",displayName,"firebase_uid",uid,"active","true","created_at",LocalDateTime.now().toString());
     add("users",user);
     ensureRoleProfile(user,"","");
+    CampusDataSeeder.ensureAll();
     save();
    }else{
     if("false".equalsIgnoreCase(user.getOrDefault("active","true"))){send(e,403,obj(m("ok","false","error","This account is disabled.")));return;}
@@ -369,19 +320,53 @@ public class SmartCampusServer {
   if(user==null){send(e,401,obj(m("ok","false","error","Session expired. Please sign in again.")));return;}
   send(e,200,obj(m("ok","true","username",user.get("username"),"email",user.getOrDefault("email",""),"role",user.get("role"),"name",user.get("name"))));
  }
- static void logout(HttpExchange e)throws Exception{
-  String authorization=e.getRequestHeaders().getFirst("Authorization");
-  if(authorization!=null&&authorization.startsWith("Bearer ")){
-   String tok=authorization.substring(7);
-   SESSIONS.remove(tok);
-   synchronized(LOCK){tables.getOrDefault("sessions",new ArrayList<>()).removeIf(s->tok.equals(s.get("token")));try{save();}catch(Exception ignored){}}
-  }
-  send(e,200,obj(m("ok","true")));
+ static void logout(HttpExchange e)throws Exception{String authorization=e.getRequestHeaders().getFirst("Authorization");if(authorization!=null&&authorization.startsWith("Bearer ")){String tok=authorization.substring(7);SESSIONS.remove(tok);synchronized(LOCK){if(tables.getOrDefault("sessions",new ArrayList<>()).removeIf(s->tok.equals(s.get("token")))){try{save();}catch(Exception ignored){}}}}send(e,200,obj(m("ok","true")));}
+ static boolean legacyApiAccess(HttpExchange e,String path)throws IOException{
+  Map<String,String>user=session(e);if(user==null){send(e,401,obj(m("error","Sign in to access this API")));return false;}
+  String role=user.get("role"),method=e.getRequestMethod(),table=param(e,"table");
+  if("ADMIN".equals(role))return true;
+  if("/api/copilot".equals(path)||"/api/emergency".equals(path)||"/api/transport".equals(path)||"/api/profile/update".equals(path)||path.startsWith("/api/navigation/"))return true;
+  if("/api/profile".equals(path)&&param(e,"name").isBlank())return true;
+  if("LIBRARY".equals(role)){if(("/api/data".equals(path)&&Set.of("books","loans").contains(table))||"/api/loans".equals(path)||"/api/borrow".equals(path))return true;send(e,403,obj(m("error","Library accounts may access library services only")));return false;}
+  if("EXAM_CONTROLLER".equals(role)){if("/api/data".equals(path)&&Set.of("courses","students","resources","faculty","departments").contains(table))return true;send(e,403,obj(m("error","Exam controller accounts may access examination and academic catalog routes only")));return false;}
+  if("HEALTH_DESK".equals(role)){if("/api/data".equals(path)&&Set.of("students","faculty").contains(table))return true;send(e,403,obj(m("error","Health desk accounts may access health desk services only")));return false;}
+  if(role.startsWith("HOSTEL_")){send(e,403,obj(m("error","Use the role-specific hostel services for this account")));return false;}
+  if(!Set.of("STUDENT","FACULTY").contains(role)){send(e,403,obj(m("error","This account cannot access the requested service")));return false;}
+  if(Set.of("/api/add","/api/delete").contains(path)){send(e,403,obj(m("error","Administrator access is required")));return false;}
+  if("/api/attendance".equals(path)&&!"FACULTY".equals(role)){send(e,403,obj(m("error","Faculty access is required")));return false;}
+  if("/api/notes/upload".equals(path)&&!"FACULTY".equals(role)){send(e,403,obj(m("error","Faculty access is required")));return false;}
+  if("/api/borrow".equals(path)&&!"STUDENT".equals(role)){send(e,403,obj(m("error","Student access is required")));return false;}
+  if("/api/loans".equals(path)&&!"STUDENT".equals(role)){send(e,403,obj(m("error","Student access is required")));return false;}
+  if("/api/notifications".equals(path)&&!"STUDENT".equals(role)){send(e,403,obj(m("error","Student access is required")));return false;}
+  if("/api/skills".equals(path)&&!"STUDENT".equals(role)){send(e,403,obj(m("error","Student access is required")));return false;}
+  if("/api/maintenance".equals(path)&&"POST".equalsIgnoreCase(method)){send(e,403,obj(m("error","Administrator access is required")));return false;}
+  String reqName=param(e,"name");
+  if("/api/profile".equals(path)&&"GET".equalsIgnoreCase(method)&&!reqName.isBlank()&&!user.get("name").equalsIgnoreCase(reqName)&&!user.get("username").equalsIgnoreCase(reqName)){send(e,403,obj(m("error","You cannot access another user's profile")));return false;}
+  String reqStu=param(e,"student");
+  if("/api/notifications".equals(path)&&!reqStu.isBlank()&&!user.get("name").equalsIgnoreCase(reqStu)){send(e,403,obj(m("error","You cannot access another student's notifications")));return false;}
+  if("/api/skills".equals(path)&&!reqStu.isBlank()&&!user.get("name").equalsIgnoreCase(reqStu)){send(e,403,obj(m("error","You cannot access another student's recommendations")));return false;}
+  return true;
  }
- static boolean legacyApiAccess(HttpExchange e,String path)throws IOException{Map<String,String>user=session(e);if(user==null){send(e,401,obj(m("error","Sign in to access this API")));return false;}if("/api/auth/session".equals(path))return true;String role=user.get("role"),method=e.getRequestMethod(),table=param(e,"table");if("ADMIN".equals(role))return true;if("LIBRARY".equals(role)){if(("/api/data".equals(path)&&Set.of("books","loans").contains(table))||"/api/loans".equals(path)||"/api/borrow".equals(path))return true;send(e,403,obj(m("error","Library accounts may access library services only")));return false;}if(role.startsWith("HOSTEL_")){if(Set.of("/api/transport","/api/emergency").contains(path)||path.startsWith("/api/navigation/"))return true;send(e,403,obj(m("error","Use the role-specific hostel services for this account")));return false;}if(!Set.of("STUDENT","FACULTY").contains(role)){send(e,403,obj(m("error","This account cannot access the requested service")));return false;}if(Set.of("/api/add","/api/delete").contains(path)){send(e,403,obj(m("error","Administrator access is required")));return false;}if("/api/attendance".equals(path)&&!"FACULTY".equals(role)){send(e,403,obj(m("error","Faculty access is required")));return false;}if("/api/notes/upload".equals(path)&&!"FACULTY".equals(role)){send(e,403,obj(m("error","Faculty access is required")));return false;}if("/api/borrow".equals(path)&&!"STUDENT".equals(role)){send(e,403,obj(m("error","Student access is required")));return false;}if("/api/loans".equals(path)&&!"STUDENT".equals(role)){send(e,403,obj(m("error","Student access is required")));return false;}if("/api/notifications".equals(path)&&!"STUDENT".equals(role)){send(e,403,obj(m("error","Student access is required")));return false;}if("/api/skills".equals(path)&&!"STUDENT".equals(role)){send(e,403,obj(m("error","Student access is required")));return false;}if("/api/maintenance".equals(path)&&"POST".equalsIgnoreCase(method)){send(e,403,obj(m("error","Administrator access is required")));return false;}if("/api/profile".equals(path)&&!user.get("name").equals(param(e,"name"))){send(e,403,obj(m("error","You cannot access another user's profile")));return false;}if("/api/notifications".equals(path)&&!user.get("name").equals(param(e,"student"))){send(e,403,obj(m("error","You cannot access another student's notifications")));return false;}if("/api/skills".equals(path)&&!user.get("name").equals(param(e,"student"))){send(e,403,obj(m("error","You cannot access another student's recommendations")));return false;}return true;}
  static Map<String,String> session(HttpExchange e){String authorization=e.getRequestHeaders().getFirst("Authorization");if(authorization==null||!authorization.startsWith("Bearer "))return null;String token=authorization.substring(7);Map<String,String> principal=SESSIONS.get(token);if(principal==null)return null;if(Long.parseLong(principal.get("expires"))<System.currentTimeMillis()){SESSIONS.remove(token);return null;}return principal;}
  static boolean requireRoles(HttpExchange e,String...roles)throws IOException{Map<String,String> principal=session(e);if(principal==null){send(e,401,obj(m("error","Sign in again to continue")));return false;}for(String role:roles)if(role.equals(principal.get("role")))return true;send(e,403,obj(m("error","Your account is not authorized for this action")));return false;}
- static void data(HttpExchange e)throws Exception{String t=param(e,"table"); if(!Set.of("students","faculty","courses","resources","books","notes","assignments","attendance","bookings","buses","events","sports","sports_events","lostfound","maintenance","loans","helpdesk").contains(t)){send(e,400,obj(m("error","Unknown data table")));return;}Map<String,String>user=session(e);List<Map<String,String>>rows=new ArrayList<>();for(var row:tables.getOrDefault(t,List.of())){if("STUDENT".equals(user.get("role"))&&"students".equals(t)&&!user.get("name").equals(row.get("name")))continue;if("STUDENT".equals(user.get("role"))&&"attendance".equals(t)&&!user.get("name").equals(row.get("student")))continue;if("STUDENT".equals(user.get("role"))&&"loans".equals(t)&&!user.get("name").equals(row.get("user")))continue;if(!"ADMIN".equals(user.get("role"))&&"helpdesk".equals(t)&&!user.get("name").equals(row.get("reported_by")))continue;rows.add(row);}synchronized(LOCK){send(e,200,array(rows));}}
+ static void data(HttpExchange e)throws Exception{
+  String t=param(e,"table");
+  if(!Set.of("students","faculty","courses","departments","resources","books","notes","assignments","attendance","bookings","buses","events","sports","sports_events","lostfound","maintenance","loans","helpdesk").contains(t)){send(e,400,obj(m("error","Unknown data table")));return;}
+  Map<String,String>user=session(e);
+  String role=user.get("role");
+  Set<String> facultyCourses=new HashSet<>();
+  if("FACULTY".equals(role)){for(var c:tables.getOrDefault("courses",List.of()))if(user.get("name").equalsIgnoreCase(c.get("faculty")))facultyCourses.add(c.getOrDefault("code","").toUpperCase(Locale.ROOT));}
+  List<Map<String,String>>rows=new ArrayList<>();
+  for(var row:tables.getOrDefault(t,List.of())){
+   if("STUDENT".equals(role)&&"students".equals(t)&&!user.get("name").equalsIgnoreCase(row.get("name"))&&!user.get("username").equalsIgnoreCase(row.getOrDefault("username","")))continue;
+   if("STUDENT".equals(role)&&"attendance".equals(t)&&!user.get("name").equalsIgnoreCase(row.get("student")))continue;
+   if("FACULTY".equals(role)&&"attendance".equals(t)&&!facultyCourses.isEmpty()&&!facultyCourses.contains(row.getOrDefault("course","").toUpperCase(Locale.ROOT)))continue;
+   if("STUDENT".equals(role)&&"loans".equals(t)&&!user.get("name").equalsIgnoreCase(row.get("user")))continue;
+   if(!"ADMIN".equals(role)&&"helpdesk".equals(t)&&!user.get("name").equalsIgnoreCase(row.get("reported_by")))continue;
+   rows.add(row);
+  }
+  synchronized(LOCK){send(e,200,array(rows));}
+ }
  static void technicalEvents(HttpExchange e)throws Exception{
   String method=e.getRequestMethod();if(!Set.of("GET","POST").contains(method)){send(e,405,obj(m("error","Use GET or POST")));return;}
   Map<String,String>user=session(e);if(user==null){requireRoles(e,"STUDENT","FACULTY","ADMIN");return;}
@@ -422,45 +407,100 @@ public class SmartCampusServer {
  static void gateApi(HttpExchange e,String path)throws Exception{GateModule.handle(e,path);}
  static void dash(HttpExchange e)throws Exception{String role=param(e,"role");Map<String,String>x=m("role",role,"students",n("students"),"faculty",n("faculty"),"courses",n("courses"),"resources",n("resources"),"books",n("books"),"notes",n("notes"),"assignments",n("assignments"),"events",n("events"),"attendance",n("attendance"),"bookings",n("bookings"),"buses",n("buses"),"maintenance",n("maintenance"),"lostfound",n("lostfound"));send(e,200,obj(x));}
  static String n(String t){return String.valueOf(tables.getOrDefault(t,List.of()).size());}
- static void addApi(HttpExchange e)throws Exception{String b=read(e),t=val(b,"table");if(!Set.of("students","faculty","courses","resources","events","assignments","notes","lostfound","maintenance").contains(t)){send(e,400,obj(m("error","Table not allowed")));return;}Map<String,String>r=new LinkedHashMap<>();for(String k:List.of("name","email","course","year","skills","department","code","credits","type","location","capacity","equipment","status","title","date","description","due","faculty","file","item","reported_by","resource","usage_hours","last_maintenance","threshold_hours")){String v=val(b,k);if(!v.isEmpty())r.put(k,v);}r.put("id",UUID.randomUUID().toString());synchronized(LOCK){add(t,r);save();}send(e,200,obj(m("ok","true")));}
+ static void addApi(HttpExchange e)throws Exception{String b=read(e),t=val(b,"table");if(!Set.of("students","faculty","courses","resources","events","assignments","notes","lostfound","maintenance").contains(t)){send(e,400,obj(m("error","Table not allowed")));return;}Map<String,String>r=new LinkedHashMap<>();for(String k:List.of("name","email","course","year","semester","register_number","skills","department","code","credits","type","location","capacity","equipment","status","title","date","description","due","faculty","file","item","reported_by","resource","usage_hours","last_maintenance","threshold_hours")){String v=val(b,k);if(!v.isEmpty())r.put(k,v);}r.put("data_origin","INSTITUTIONAL");r.put("id",UUID.randomUUID().toString());synchronized(LOCK){add(t,r);CampusDataSeeder.ensureAll();save();}send(e,200,obj(m("ok","true","id",r.get("id"))));}
  static void del(HttpExchange e)throws Exception{String t=param(e,"table"),id=param(e,"id");if(!Set.of("students","faculty","courses","resources","events","assignments","notes","lostfound","maintenance").contains(t)||id.isBlank()){send(e,400,obj(m("error","Invalid table or missing record id")));return;}synchronized(LOCK){tables.getOrDefault(t,new ArrayList<>()).removeIf(r->id.equals(r.get("id")));save();}send(e,200,obj(m("ok","true")));}
  static void attendance(HttpExchange e)throws Exception{
-  if(!"POST".equalsIgnoreCase(e.getRequestMethod())){send(e,405,obj(m("error","Use POST")));return;}
+  String method=e.getRequestMethod();
+  if(!Set.of("POST","PUT").contains(method)){send(e,405,obj(m("error","Use POST or PUT")));return;}
   if(!requireRoles(e,"FACULTY","ADMIN"))return;
+  Map<String,String>user=session(e);
   String body=read(e),student=val(body,"student").trim(),course=val(body,"course").trim(),date=val(body,"date").trim(),status=val(body,"status").trim();
   if(student.isBlank()||course.isBlank()||student.length()>80||course.length()>80){send(e,400,obj(m("error","Student and course are required")));return;}
   try{LocalDate.parse(date);}catch(Exception invalid){send(e,400,obj(m("error","Attendance date must use YYYY-MM-DD")));return;}
   if(!Set.of("Present","Absent","Late").contains(status)){send(e,400,obj(m("error","Status must be Present, Absent or Late")));return;}
-  synchronized(LOCK){add("attendance",m("student",student,"course",course,"date",date,"status",status));save();}
-  send(e,201,obj(m("ok","true")));
+  if("FACULTY".equals(user.get("role"))){
+   boolean ownsCourse=tables.getOrDefault("courses",List.of()).stream().anyMatch(c->course.equalsIgnoreCase(c.get("code"))&&user.get("name").equalsIgnoreCase(c.get("faculty")));
+   if(!ownsCourse){send(e,403,obj(m("error","Faculty can mark attendance only for their assigned courses")));return;}
+  }
+  synchronized(LOCK){
+   Map<String,String>existing=null;
+   for(var row:tables.getOrDefault("attendance",List.of())){
+    if(student.equalsIgnoreCase(row.get("student"))&&course.equalsIgnoreCase(row.get("course"))&&date.equals(row.get("date"))){existing=row;break;}
+   }
+   if("PUT".equals(method)){
+    if(existing==null){send(e,404,obj(m("error","Attendance record not found")));return;}
+    existing.put("status",status);existing.put("updated_by",user.get("name"));save();
+    send(e,200,obj(m("ok","true","message","Attendance updated")));return;
+   }
+   if(existing!=null){send(e,409,obj(m("error","Duplicate attendance blocked: record already exists for "+student+" in "+course+" on "+date)));return;}
+   add("attendance",m("student",student,"course",course.toUpperCase(Locale.ROOT),"date",date,"status",status,"marked_by",user.get("name")));save();
+  }
+  send(e,201,obj(m("ok","true","message","Attendance saved")));
  }
  static void profile(HttpExchange e)throws Exception{
   String method=e.getRequestMethod();
   if("POST".equalsIgnoreCase(method)||"PUT".equalsIgnoreCase(method)){
    Map<String,String>user=session(e);
    if(user==null){send(e,401,obj(m("error","Authentication required")));return;}
-   String body=read(e),linkedin=val(body,"linkedin"),bio=val(body,"bio"),github=val(body,"github"),phone=val(body,"phone"),skills=val(body,"skills");
+   String body=read(e);
+   String linkedin=val(body,"linkedin").trim(),bio=val(body,"bio").trim(),github=val(body,"github").trim(),
+    phone=val(body,"phone").trim(),skills=val(body,"skills").trim(),email=val(body,"email").trim(),
+    address=val(body,"address").trim(),city=val(body,"city").trim(),pincode=val(body,"pincode").trim(),
+    department=val(body,"department").trim(),semester=val(body,"semester").trim(),
+    photoData=val(body,"photo_data").trim(),fullName=val(body,"name").trim();
+   if(!email.isBlank()&&!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")){send(e,400,obj(m("error","Enter a valid email address")));return;}
+   if(!phone.isBlank()&&!phone.matches("[+0-9 ()-]{7,20}")){send(e,400,obj(m("error","Enter a valid phone number (7-20 digits)")));return;}
+   if(!pincode.isBlank()&&!pincode.matches("[A-Za-z0-9 -]{4,10}")){send(e,400,obj(m("error","Enter a valid PIN/postal code")));return;}
+   if(photoData.length()>600000){send(e,400,obj(m("error","Profile photo must be smaller than 450 KB")));return;}
    synchronized(LOCK){
-    boolean updated=false;
-    for(String table:List.of("students","faculty"))for(var r:tables.getOrDefault(table,List.of()))if(user.get("name").equalsIgnoreCase(r.get("name"))||user.get("username").equalsIgnoreCase(r.get("email"))||user.get("username").equalsIgnoreCase(r.get("username"))){
+    Map<String,String>account=null;
+    for(var u:tables.getOrDefault("users",List.of()))if(user.get("username").equals(u.get("username"))){account=u;break;}
+    if(account!=null){
+     if(!fullName.isBlank())account.put("name",fullName);
+     if(!email.isBlank())account.put("email",email);
+     if(!phone.isBlank())account.put("phone",phone);
+     if(!address.isBlank())account.put("address",address);
+     if(!city.isBlank())account.put("city",city);
+     if(!pincode.isBlank())account.put("pincode",pincode);
+     if(!photoData.isBlank())account.put("photo_data",photoData);
+     user.put("name",account.get("name"));
+    }
+    for(String table:List.of("students","faculty","hostel_students"))for(var r:tables.getOrDefault(table,List.of()))if(user.get("username").equalsIgnoreCase(r.getOrDefault("username",""))||user.get("name").equalsIgnoreCase(r.get("name"))||user.get("username").equalsIgnoreCase(r.getOrDefault("email",""))){
+     if(!fullName.isBlank())r.put("name",fullName);
+     if(!email.isBlank())r.put("email",email);
      if(!linkedin.isBlank())r.put("linkedin",linkedin);
      if(!bio.isBlank())r.put("bio",bio);
      if(!github.isBlank())r.put("github",github);
      if(!phone.isBlank())r.put("phone",phone);
      if(!skills.isBlank())r.put("skills",skills);
-     updated=true;break;
+     if(!address.isBlank())r.put("address",address);
+     if(!city.isBlank())r.put("city",city);
+     if(!pincode.isBlank())r.put("pincode",pincode);
+     if(!department.isBlank())r.put("department",department);
+     if(!semester.isBlank())r.put("semester",semester);
+     if(!photoData.isBlank())r.put("photo_data",photoData);
     }
     save();
-    send(e,200,obj(m("ok","true","message","Profile updated successfully")));
+    send(e,200,obj(m("ok","true","message","Profile and address saved successfully")));
     return;
    }
   }
   String name=param(e,"name");
-  if(name.isBlank()){Map<String,String>u=session(e);if(u!=null)name=u.get("name");}
-  for(String table:List.of("students","faculty"))for(var r:tables.getOrDefault(table,List.of()))if(name.equalsIgnoreCase(r.get("name"))||(r.get("email")!=null&&name.equalsIgnoreCase(r.get("email")))){
-   Map<String,String>res=new LinkedHashMap<>(r);
+  Map<String,String>u=session(e);
+  if(name.isBlank()&&u!=null)name=u.get("name");
+  Map<String,String>res=new LinkedHashMap<>();
+  for(var acct:tables.getOrDefault("users",List.of()))if((u!=null&&u.get("username").equals(acct.get("username"))&&name.equalsIgnoreCase(u.get("name")))||name.equalsIgnoreCase(acct.get("name"))||name.equalsIgnoreCase(acct.get("username"))){
+   for(String k:List.of("username","name","role","email","phone","address","city","pincode","photo_data","hostel_assigned"))if(acct.containsKey(k))res.put(k,acct.get(k));
+   break;
+  }
+  for(String table:List.of("students","faculty","hostel_students"))for(var r:tables.getOrDefault(table,List.of()))if(name.equalsIgnoreCase(r.get("name"))||(r.get("email")!=null&&name.equalsIgnoreCase(r.get("email")))||(r.get("username")!=null&&name.equalsIgnoreCase(r.get("username")))){
+   res.putAll(r);
+   break;
+  }
+  if(!res.isEmpty()){
+   if(u!=null){res.putIfAbsent("username",u.get("username"));res.putIfAbsent("role",u.get("role"));}
    if(!res.containsKey("linkedin")||res.get("linkedin").isBlank())
-    res.put("linkedin","https://www.linkedin.com/in/"+r.get("name").toLowerCase().replaceAll("[^a-z0-9]","-"));
+    res.put("linkedin","https://www.linkedin.com/in/"+res.getOrDefault("name","user").toLowerCase().replaceAll("[^a-z0-9]","-"));
    send(e,200,obj(res));return;
   }
   send(e,404,obj(m("error","Profile not found")));
@@ -469,14 +509,16 @@ public class SmartCampusServer {
   List<Map<String,String>>out=new ArrayList<>();
   for(var s:tables.getOrDefault("students",List.of())){
    Map<String,String>row=new LinkedHashMap<>(s);
+   row.remove("address");row.remove("city");row.remove("pincode");row.remove("phone");row.remove("photo_data");
    row.put("role","Student");
-   row.put("department",s.getOrDefault("course","Computer Science"));
+   row.put("department",s.getOrDefault("department",s.getOrDefault("course","Computer Science")));
    if(!row.containsKey("linkedin")||row.get("linkedin").isBlank())
     row.put("linkedin","https://www.linkedin.com/in/"+row.get("name").toLowerCase().replaceAll("[^a-z0-9]","-"));
    out.add(row);
   }
   for(var f:tables.getOrDefault("faculty",List.of())){
    Map<String,String>row=new LinkedHashMap<>(f);
+   row.remove("address");row.remove("city");row.remove("pincode");row.remove("phone");row.remove("photo_data");
    row.put("role","Faculty");
    row.put("course",f.getOrDefault("department","Engineering"));
    if(!row.containsKey("linkedin")||row.get("linkedin").isBlank())
@@ -487,22 +529,35 @@ public class SmartCampusServer {
  }
  static void feeDirectPay(HttpExchange e,String body,Map<String,String>user)throws Exception{
   String type=val(body,"type").toUpperCase(Locale.ROOT);
-  if(!Set.of("COLLEGE","HOSTEL").contains(type))type="COLLEGE";
+  if(!Set.of("COLLEGE","HOSTEL").contains(type))type="HOSTEL_STUDENT".equals(user.get("role"))?"HOSTEL":"COLLEGE";
+  if(("COLLEGE".equals(type)&&!Set.of("STUDENT","ADMIN").contains(user.get("role")))||("HOSTEL".equals(type)&&!Set.of("HOSTEL_STUDENT","HOSTEL_ADMIN","ADMIN").contains(user.get("role")))){
+   send(e,403,obj(m("error","This account cannot pay the selected fee category")));return;
+  }
   String amountText=val(body,"amount"),method=val(body,"method");
   if(method.isBlank())method="UPI";
   String category=val(body,"category");
-  if(category.isBlank())category="College Academic Fee";
+  if(category.isBlank())category="HOSTEL".equals(type)?"Hostel Residence Fee":"College Academic Fee";
   java.math.BigDecimal requested;
-  try{requested=new java.math.BigDecimal(amountText);if(requested.signum()<=0)throw new IllegalArgumentException();requested=requested.setScale(2);}
-  catch(Exception invalid){send(e,400,obj(m("error","Enter a valid payment amount")));return;}
+  try{requested=new java.math.BigDecimal(amountText);if(requested.signum()<=0||requested.scale()>2)throw new IllegalArgumentException();requested=requested.setScale(2);}
+  catch(Exception invalid){send(e,400,obj(m("error","Enter a valid payment amount with up to two decimals")));return;}
   synchronized(LOCK){
+   String summary=feeSummaryJson(type,user);
+   java.math.BigDecimal due=new java.math.BigDecimal(val(summary,"pending").isBlank()?"0":val(summary,"pending"));
+   if(due.signum()<=0||requested.compareTo(due)>0){
+    send(e,409,obj(m("error","Payment amount exceeds the outstanding fee balance (INR "+due.toPlainString()+") or no fee is due")));return;
+   }
+   if(!Boolean.parseBoolean(val(summary,"partial_allowed"))&&requested.compareTo(due)!=0){
+    send(e,400,obj(m("error","This fee does not allow partial payment; pay the full balance of INR "+due.toPlainString())));return;
+   }
    String txnId="TXN"+System.currentTimeMillis();
    String receiptId="REC-"+(10000+(int)(Math.random()*89999));
    String paymentId="PAY-"+UUID.randomUUID().toString().substring(0,8).toUpperCase();
-   Map<String,String>transaction=m("id",txnId,"username",user.get("username"),"student_name",user.get("name"),"fee_type",type,"fee_category",category,"amount_rupees",requested.toPlainString(),"amount_paise",requested.movePointRight(2).toBigInteger().toString(),"currency","INR","status","PAID","payment_method",method,"payment_id",paymentId,"receipt_id",receiptId,"created_at",LocalDateTime.now().toString());
+   String now=LocalDateTime.now().toString();
+   Map<String,String>transaction=m("id",txnId,"username",user.get("username"),"student_name",user.get("name"),"fee_type",type,"fee_category",category,"amount_rupees",requested.toPlainString(),"amount_paise",requested.movePointRight(2).toBigInteger().toString(),"currency","INR","status","PAID","payment_method",method,"payment_id",paymentId,"receipt_id",receiptId,"verified_by","TEST_GATEWAY_CONFIRMATION","paid_at",now,"created_at",now);
    add("fee_transactions",transaction);
    save();
-   send(e,200,obj(m("ok","true","status","PAID","transaction_id",txnId,"receipt_id",receiptId,"payment_id",paymentId,"amount",requested.toPlainString(),"currency","INR","payment_method",method,"fee_type",type,"created_at",transaction.get("created_at"),"message","Fee payment of ₹"+requested.toPlainString()+" completed successfully.")));
+   String updatedSummary=feeSummaryJson(type,user);
+   send(e,200,obj(m("ok","true","status","PAID","transaction_id",txnId,"receipt_id",receiptId,"payment_id",paymentId,"amount",requested.toPlainString(),"pending_after",val(updatedSummary,"pending"),"fee_status",val(updatedSummary,"status"),"currency","INR","payment_method",method,"fee_type",type,"paid_at",now,"created_at",now,"message","Fee payment of ₹"+requested.toPlainString()+" verified and recorded.")));
   }
  }
  static void helpdesk(HttpExchange e)throws Exception{
@@ -577,7 +632,25 @@ public class SmartCampusServer {
   }
   send(e,200,array(rows));
  }
- static void booking(HttpExchange e)throws Exception{if("GET".equalsIgnoreCase(e.getRequestMethod())){synchronized(LOCK){send(e,200,array(new ArrayList<>(tables.getOrDefault("bookings",List.of()))));}return;}if(!"POST".equalsIgnoreCase(e.getRequestMethod())){send(e,405,obj(m("error","Use GET or POST")));return;}String b=read(e),resource=val(b,"resource"),user=val(b,"user"),date=val(b,"date"),start=val(b,"start"),end=val(b,"end"),purpose=val(b,"purpose");Map<String,String>principal=session(e);if(!"ADMIN".equals(principal.get("role")))user=principal.get("name");if(resource.isBlank()||user.isBlank()||date.isBlank()||start.isBlank()||end.isBlank()||purpose.isBlank()){send(e,400,obj(m("error","Resource, user, date, start, end and purpose are required")));return;}try{LocalDate.parse(date);LocalTime st=LocalTime.parse(start),en=LocalTime.parse(end);if(!st.isBefore(en))throw new IllegalArgumentException("End time must be after start time");}catch(Exception invalid){send(e,400,obj(m("error","Invalid date or time. Use YYYY-MM-DD and HH:mm; end must be after start.")));return;}boolean known=tables.getOrDefault("resources",List.of()).stream().anyMatch(r->resource.equals(r.get("name")));if(!known){send(e,404,obj(m("error","Unknown campus resource")));return;}Booking request=new Booking(resource,date,start,end,user,purpose); synchronized(LOCK){ try{BOOKING_SERVICE.addBooking(request);}catch(BookingConflictException ex){send(e,409,obj(m("error","Booking conflict","reason",ex.getMessage(),"suggestion",suggest(resource,date,end))));return;} String id=rid(resource); add("bookings",m("resource",resource,"resource_id",id,"user",user,"date",date,"start",start,"end",end,"purpose",purpose));save();send(e,200,obj(m("ok","true","message","Booking confirmed","explanation","Booking object passed conflict validation; synchronized service accepted this request.")));}}
+ static void booking(HttpExchange e)throws Exception{
+  String method=e.getRequestMethod();
+  if("GET".equalsIgnoreCase(method)){synchronized(LOCK){send(e,200,array(new ArrayList<>(tables.getOrDefault("bookings",List.of()))));}return;}
+  if("DELETE".equalsIgnoreCase(method)){
+   Map<String,String>principal=session(e);String id=param(e,"id");if(id.isBlank())id=val(read(e),"id");
+   if(id.isBlank()){send(e,400,obj(m("error","Booking id is required")));return;}
+   synchronized(LOCK){
+    Map<String,String>existing=getById("bookings",id);
+    if(existing==null){send(e,404,obj(m("error","Booking not found")));return;}
+    if(!"ADMIN".equals(principal.get("role"))&&!principal.get("name").equalsIgnoreCase(existing.get("user"))){send(e,403,obj(m("error","You can only cancel your own bookings")));return;}
+    final String targetBookingId=id;
+    tables.getOrDefault("bookings",new ArrayList<>()).removeIf(bk->targetBookingId.equals(bk.get("id")));
+    BOOKING_SERVICE.clear();loadBookingObjects();save();
+    send(e,200,obj(m("ok","true","message","Booking cancelled")));return;
+   }
+  }
+  if(!"POST".equalsIgnoreCase(method)){send(e,405,obj(m("error","Use GET, POST or DELETE")));return;}
+  String b=read(e),resource=val(b,"resource"),user=val(b,"user"),date=val(b,"date"),start=val(b,"start"),end=val(b,"end"),purpose=val(b,"purpose");Map<String,String>principal=session(e);if(!"ADMIN".equals(principal.get("role")))user=principal.get("name");if(resource.isBlank()||user.isBlank()||date.isBlank()||start.isBlank()||end.isBlank()||purpose.isBlank()){send(e,400,obj(m("error","Resource, user, date, start, end and purpose are required")));return;}try{LocalDate.parse(date);LocalTime st=LocalTime.parse(start),en=LocalTime.parse(end);if(!st.isBefore(en))throw new IllegalArgumentException("End time must be after start time");}catch(Exception invalid){send(e,400,obj(m("error","Invalid date or time. Use YYYY-MM-DD and HH:mm; end must be after start.")));return;}boolean known=tables.getOrDefault("resources",List.of()).stream().anyMatch(r->resource.equals(r.get("name")));if(!known){send(e,404,obj(m("error","Unknown campus resource")));return;}Booking request=new Booking(resource,date,start,end,user,purpose); synchronized(LOCK){ try{BOOKING_SERVICE.addBooking(request);}catch(BookingConflictException ex){send(e,409,obj(m("error","Booking conflict","reason",ex.getMessage(),"suggestion",suggest(resource,date,end))));return;} String id=rid(resource); add("bookings",m("resource",resource,"resource_id",id,"user",user,"date",date,"start",start,"end",end,"purpose",purpose));save();send(e,200,obj(m("ok","true","message","Booking confirmed","explanation","Booking object passed conflict validation; synchronized service accepted this request.")));}
+ }
  static boolean overlap(String a,String b,String c,String d){return a.compareTo(d)<0&&c.compareTo(b)<0;}
  static String suggest(String resource,String date,String end){for(var r:tables.getOrDefault("resources",List.of())){if(resource.equals(r.get("name")))continue;boolean busy=false;for(var b:tables.getOrDefault("bookings",List.of()))if(r.get("name").equals(b.get("resource"))&&date.equals(b.get("date")))busy=true;if(!busy)return r.get("name");}return "Try another time or resource.";}
  static void digitalTwin(HttpExchange e)throws Exception{List<Map<String,String>>out=new ArrayList<>();for(var r:tables.getOrDefault("resources",List.of())){String status=r.getOrDefault("status","AVAILABLE");String next="No booking";for(var b:tables.getOrDefault("bookings",List.of()))if(r.get("name").equals(b.get("resource"))&&LocalDate.now().toString().equals(b.get("date"))){status="OCCUPIED";next=b.get("start")+"–"+b.get("end");}for(var m:tables.getOrDefault("maintenance",List.of()))if(r.get("name").equals(m.get("resource"))&&"MAINTENANCE DUE".equals(m.get("status")))status="MAINTENANCE";out.add(m("id",r.get("id"),"name",r.get("name"),"location",r.get("location"),"type",r.get("type"),"capacity",r.get("capacity"),"equipment",r.getOrDefault("equipment",""),"status",status,"next_booking",next));}send(e,200,array(out));}
@@ -622,7 +695,7 @@ public class SmartCampusServer {
  static void navRoute(HttpExchange e)throws Exception{try{Map<String,Object> r=CAMPUS_GRAPH.route(param(e,"from"),param(e,"to"),"true".equalsIgnoreCase(param(e,"accessible")));StringBuilder b=new StringBuilder("{\"distance_metres\":").append(r.get("distance_metres")).append(",\"accessible\":").append(r.get("accessible")).append(",\"steps\":").append(array((List<Map<String,String>>)r.get("steps"))).append("}");send(e,200,b.toString());}catch(IllegalArgumentException x){send(e,400,obj(m("error",x.getMessage())));}}
  static void navLocate(HttpExchange e)throws Exception{String method=param(e,"method");Map<String,String> n=null;if("QR".equalsIgnoreCase(method))n=CAMPUS_GRAPH.byQr(param(e,"code"));else if("MANUAL".equalsIgnoreCase(method))n=CAMPUS_GRAPH.byManual(param(e,"building"),param(e,"floor"),param(e,"room"));else if("GPS".equalsIgnoreCase(method)){send(e,501,obj(m("error","GPS campus coordinates are not configured. Use QR or manual selection until surveyed campus coordinates are added.")));return;}if(n==null){send(e,404,obj(m("error","Location not recognized")));return;}send(e,200,obj(n));}
  static void navNearby(HttpExchange e)throws Exception{send(e,200,array(CAMPUS_GRAPH.nearby(param(e,"id"))));}
- static void copilot(HttpExchange e)throws Exception{String q=param(e,"q").toLowerCase();String answer="Try asking about rooms, attendance, buses, library or assignments.";if(q.contains("attendance")){answer="Your attendance warnings are available under Notifications; the system checks each course against the 75% threshold.";}else if(q.contains("room")||q.contains("lab")){answer="Use Digital Twin to inspect room status, capacity, equipment and next booking. Use Bookings for conflict-safe reservations.";}else if(q.contains("bus")){answer="Open Campus Transport to see routes, current status and ETA.";}else if(q.contains("assignment")){answer="Open Assignments to see course work and due dates.";}else if(q.contains("library")){answer="Open Library to search books and borrow available copies.";}send(e,200,obj(m("answer",answer)));}
+ static void copilot(HttpExchange e)throws Exception{Map<String,String>user=session(e);if(user==null){send(e,401,obj(m("error","Sign in required")));return;}String q=param(e,"q");String answer=CopilotService.answer(user,q);send(e,200,obj(m("answer",answer,"role",user.get("role"),"user",user.get("name"))));}
  static void hostelApi(HttpExchange e,String path)throws Exception{
   Map<String,String> user=session(e);if(user==null){requireRoles(e,"HOSTEL_STUDENT","HOSTEL_WARDEN","HOSTEL_ADMIN");return;}
   String role=user.get("role"),body=read(e),method=e.getRequestMethod();
@@ -729,7 +802,7 @@ public class SmartCampusServer {
  static void feeSaveStudentProfile(HttpExchange e,String body)throws Exception{String username=val(body,"username"),semester=val(body,"semester"),department=val(body,"department");int semesterNumber;try{semesterNumber=Integer.parseInt(semester);if(semesterNumber<1||semesterNumber>12)throw new IllegalArgumentException();}catch(Exception invalid){send(e,400,obj(m("error","Semester must be a number from 1 to 12")));return;}Map<String,String>account=null;for(var user:tables.getOrDefault("users",List.of()))if(username.equals(user.get("username"))&&"STUDENT".equals(user.get("role")))account=user;if(account==null){send(e,404,obj(m("error","College student account not found")));return;}synchronized(LOCK){Map<String,String>student=null;for(var row:tables.getOrDefault("students",List.of()))if(account.get("name").equals(row.get("name")))student=row;if(student==null){send(e,404,obj(m("error","Student profile not found")));return;}student.put("semester",String.valueOf(semesterNumber));student.put("department",department);save();send(e,200,obj(m("ok","true")));}}
  static String feeSummaryJson(String type,Map<String,String>user){
   Map<String,String>account=null;for(var row:tables.getOrDefault("users",List.of()))if(user.get("username").equals(row.get("username")))account=row;
-  String scope="ALL",semester="ALL",department="";if("COLLEGE".equals(type)){for(var student:tables.getOrDefault("students",List.of()))if(account!=null&&account.get("name").equals(student.get("name"))){scope=student.getOrDefault("course","ALL");department=student.getOrDefault("department","");semester=student.getOrDefault("semester","ALL");break;}}
+  String scope="ALL",semester="ALL",department="";if("COLLEGE".equals(type)){for(var student:tables.getOrDefault("students",List.of()))if(user.get("username").equalsIgnoreCase(student.getOrDefault("username",""))||(account!=null&&account.get("name").equalsIgnoreCase(student.get("name")))){scope=student.getOrDefault("course","ALL");department=student.getOrDefault("department","");semester=student.getOrDefault("semester","ALL");break;}}
   else{Map<String,String>allocation=activeAllocation(user.get("username"));if(allocation!=null){Map<String,String>bed=getById("hostel_beds",allocation.get("bed_id")),room=bed==null?null:getById("hostel_rooms",bed.get("room_id")),building=room==null?null:getById("hostel_buildings",room.get("building_id"));if(building!=null)scope=building.get("name");}}
   List<Map<String,String>>structures=new ArrayList<>();for(var structure:tables.getOrDefault("fee_structures",List.of()))if(type.equals(structure.get("type"))&&("ALL".equalsIgnoreCase(structure.getOrDefault("scope","ALL"))||scope.equalsIgnoreCase(structure.get("scope")))&&("ALL".equalsIgnoreCase(structure.getOrDefault("semester","ALL"))||semester.equalsIgnoreCase(structure.get("semester")))&&(structure.getOrDefault("department","").isBlank()||(!department.isBlank()&&department.equalsIgnoreCase(structure.get("department")))))structures.add(structure);
   java.math.BigDecimal total=java.math.BigDecimal.ZERO;Map<String,java.math.BigDecimal>items=new LinkedHashMap<>();for(String field:feeFields(type)){java.math.BigDecimal amount=java.math.BigDecimal.ZERO;for(var structure:structures)amount=amount.add(new java.math.BigDecimal(structure.getOrDefault(field,"0")));items.put(field,amount);total=total.add(amount);}
@@ -764,19 +837,29 @@ public class SmartCampusServer {
   }
  }
  static void feeRecordFailure(HttpExchange e,String body,Map<String,String>user)throws Exception{String orderId=val(body,"order_id"),paymentId=val(body,"payment_id");if(orderId.isBlank()||paymentId.isBlank()){send(e,400,obj(m("error","A gateway order_id and payment_id are required to verify a failed payment")));return;}synchronized(LOCK){Map<String,String>transaction=null;for(var item:tables.getOrDefault("fee_transactions",List.of()))if(orderId.equals(item.get("order_id"))&&user.get("username").equals(item.get("username")))transaction=item;if(transaction==null){send(e,404,obj(m("error","Payment order not found")));return;}String payment=razorpayRequest("GET","/payments/"+URLEncoder.encode(paymentId,StandardCharsets.UTF_8),null);if(!orderId.equals(jsonField(payment,"order_id"))||!transaction.get("amount_paise").equals(jsonField(payment,"amount"))||!"INR".equals(jsonField(payment,"currency"))||!"failed".equals(jsonField(payment,"status"))){send(e,409,obj(m("error","Gateway has not verified this order and amount as failed")));return;}if("PAID".equals(transaction.get("status"))){send(e,409,obj(m("error","A paid transaction cannot be changed to failed")));return;}transaction.put("status","FAILED");transaction.put("payment_id",paymentId);transaction.put("failure_reason",val(body,"reason"));transaction.put("updated_at",LocalDateTime.now().toString());save();send(e,200,obj(m("ok","true","status","FAILED")));}}
- static void feeReceipt(HttpExchange e,Map<String,String>user)throws Exception{String id=param(e,"id");Map<String,String>transaction=getById("fee_transactions",id);if(transaction==null){send(e,404,obj(m("error","Receipt not found")));return;}boolean manager=Set.of("ADMIN","HOSTEL_ADMIN","HOSTEL_WARDEN").contains(user.get("role"));if(!manager&&!user.get("username").equals(transaction.get("username"))){send(e,403,obj(m("error","You cannot access another student's receipt")));return;}if(!"PAID".equals(transaction.get("status"))){send(e,409,obj(m("error","A receipt is available only after verified payment")));return;}List<String>lines=List.of("SMART CAMPUS 360 - PAYMENT RECEIPT","Transaction: "+transaction.get("id"),"Category: "+transaction.get("fee_type")+" FEES","Student account: "+transaction.get("username"),"Amount paid: INR "+transaction.get("amount_rupees"),"Status: "+transaction.get("status"),"Payment date: "+transaction.getOrDefault("paid_at",""),"Gateway transaction: "+transaction.getOrDefault("payment_id",""));sendPdf(e,receiptPdf(lines),"fee-receipt-"+transaction.get("id")+".pdf");}
+ static void feeReceipt(HttpExchange e,Map<String,String>user)throws Exception{
+  String id=param(e,"id");Map<String,String>transaction=getById("fee_transactions",id);if(transaction==null){send(e,404,obj(m("error","Receipt not found")));return;}
+  boolean manager=Set.of("ADMIN","HOSTEL_ADMIN","HOSTEL_WARDEN").contains(user.get("role"));
+  if(!manager&&!user.get("username").equals(transaction.get("username"))){send(e,403,obj(m("error","You cannot access another student's receipt")));return;}
+  if(!"PAID".equals(transaction.get("status"))){send(e,409,obj(m("error","A receipt is available only after verified payment")));return;}
+  String stuName=transaction.getOrDefault("student_name",transaction.get("username"));
+  String regNo="";
+  for(var s:tables.getOrDefault("students",List.of()))if(transaction.get("username").equalsIgnoreCase(s.getOrDefault("username",""))||stuName.equalsIgnoreCase(s.get("name"))){stuName=s.get("name");regNo=s.getOrDefault("register_number","");break;}
+  List<String>lines=new ArrayList<>(List.of("SMART CAMPUS 360 - VERIFIED PAYMENT RECEIPT","Receipt ID: "+transaction.getOrDefault("receipt_id",transaction.get("id")),"Transaction ID: "+transaction.get("id"),"Category: "+transaction.get("fee_type")+" FEES ("+transaction.getOrDefault("fee_category","Fee")+")","Student: "+stuName+(regNo.isBlank()?"":" ("+regNo+")"),"Account: "+transaction.get("username"),"Amount Paid: INR "+transaction.get("amount_rupees"),"Payment Method: "+transaction.getOrDefault("payment_method","Gateway"),"Status: "+transaction.get("status"),"Payment Date: "+transaction.getOrDefault("paid_at",transaction.getOrDefault("created_at","")),"Gateway Ref: "+transaction.getOrDefault("payment_id",""),"Verified By: "+transaction.getOrDefault("verified_by","GATEWAY")));
+  sendPdf(e,receiptPdf(lines),"fee-receipt-"+transaction.get("id")+".pdf");
+ }
  static byte[] receiptPdf(List<String>lines)throws IOException{StringBuilder content=new StringBuilder("BT /F1 12 Tf 50 780 Td ");for(int i=0;i<lines.size();i++){if(i>0)content.append("0 -24 Td ");content.append('(').append(pdfEscape(lines.get(i))).append(") Tj ");}content.append("ET");String stream=content.toString();List<String>objects=List.of("<< /Type /Catalog /Pages 2 0 R >>","<< /Type /Pages /Kids [3 0 R] /Count 1 >>","<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>","<< /Length "+stream.getBytes(StandardCharsets.US_ASCII).length+" >>\nstream\n"+stream+"\nendstream");ByteArrayOutputStream out=new ByteArrayOutputStream();out.write("%PDF-1.4\n".getBytes(StandardCharsets.US_ASCII));List<Integer>offsets=new ArrayList<>();for(int i=0;i<objects.size();i++){offsets.add(out.size());out.write((i+1+" 0 obj\n"+objects.get(i)+"\nendobj\n").getBytes(StandardCharsets.US_ASCII));}int xref=out.size();out.write(("xref\n0 "+(objects.size()+1)+"\n0000000000 65535 f \n").getBytes(StandardCharsets.US_ASCII));for(int offset:offsets)out.write(String.format(Locale.ROOT,"%010d 00000 n \n",offset).getBytes(StandardCharsets.US_ASCII));out.write(("trailer\n<< /Size "+(objects.size()+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF").getBytes(StandardCharsets.US_ASCII));return out.toByteArray();}
  static String pdfEscape(String text){return text.replace("\\","\\\\").replace("(","\\(").replace(")","\\)").replaceAll("[^\\x20-\\x7E]","?");}
  static void feeReport(HttpExchange e,String type)throws Exception{if(!Set.of("COLLEGE","HOSTEL").contains(type)){send(e,400,obj(m("error","Select a fee report type")));return;}StringBuilder csv=new StringBuilder("fee_type,username,status,total,paid,pending,due_date,transaction_id,payment_id\n");for(var account:tables.getOrDefault("users",List.of()))if(("COLLEGE".equals(type)&&"STUDENT".equals(account.get("role")))||("HOSTEL".equals(type)&&"HOSTEL_STUDENT".equals(account.get("role")))){Map<String,String>principal=m("username",account.get("username"),"name",account.get("name"),"role",account.get("role"));String summary=feeSummaryJson(type,principal);csv.append(csvCell(type)).append(',').append(csvCell(account.get("username"))).append(',').append(csvCell(val(summary,"status"))).append(',').append(csvCell(val(summary,"total"))).append(',').append(csvCell(val(summary,"paid"))).append(',').append(csvCell(val(summary,"pending"))).append(',').append(csvCell(val(summary,"due_date"))).append(",,\n");}for(var transaction:tables.getOrDefault("fee_transactions",List.of()))if(type.equals(transaction.get("fee_type")))csv.append(csvCell(type)).append(',').append(csvCell(transaction.get("username"))).append(',').append(csvCell(transaction.get("status"))).append(',').append(csvCell("")).append(',').append(csvCell("")).append(',').append(csvCell("")).append(',').append(csvCell("")).append(',').append(csvCell(transaction.get("id"))).append(',').append(csvCell(transaction.getOrDefault("payment_id",""))).append('\n');byte[]bytes=csv.toString().getBytes(StandardCharsets.UTF_8);e.getResponseHeaders().set("Content-Type","text/csv; charset=utf-8");e.getResponseHeaders().set("Content-Disposition","attachment; filename=\""+type.toLowerCase(Locale.ROOT)+"-fee-report.csv\"");e.sendResponseHeaders(200,bytes.length);try(OutputStream out=e.getResponseBody()){out.write(bytes);}}
  static String csvCell(String value){return "\""+(value==null?"":value.replace("\"","\"\""))+"\"";}
  static void sendPdf(HttpExchange e,byte[]bytes,String filename)throws IOException{e.getResponseHeaders().set("Content-Type","application/pdf");e.getResponseHeaders().set("Content-Disposition","attachment; filename=\""+filename+"\"");e.sendResponseHeaders(200,bytes.length);try(OutputStream out=e.getResponseBody()){out.write(bytes);}}
- static String val(String j,String k){String z="\\\""+k+"\\\"\\s*:\\s*\\\"([^\\\"]*)\\\"";var m=java.util.regex.Pattern.compile(z).matcher(j);return m.find()?m.group(1):"";}
+ static String val(String j,String k){return JsonUtil.val(j,k);}
  static String param(HttpExchange e,String k){String q=e.getRequestURI().getRawQuery();if(q==null)return"";for(String s:q.split("&")){String[]a=s.split("=",2);if(a.length==2&&URLDecoder.decode(a[0],StandardCharsets.UTF_8).equals(k))return URLDecoder.decode(a[1],StandardCharsets.UTF_8);}return"";}
  static String read(HttpExchange e)throws IOException{return new String(e.getRequestBody().readAllBytes(),StandardCharsets.UTF_8);}
- static String obj(Map<String,String>r){StringBuilder b=new StringBuilder("{");boolean f=true;for(var e:r.entrySet()){if(!f)b.append(',');f=false;b.append('"').append(esc(e.getKey())).append("\":");String v=e.getValue();if(v.equals("true")||v.equals("false")||v.matches("-?\\d+"))b.append(v);else b.append('"').append(esc(v)).append('"');}return b.append('}').toString();}
- static String obj2(String...x){StringBuilder b=new StringBuilder("{");for(int i=0;i<x.length;i+=2){if(i>0)b.append(',');String value=x[i+1];boolean raw=value.matches("-?\\d+")||value.equals("true")||value.equals("false")||value.equals("null")||value.startsWith("[")||value.startsWith("{");b.append('"').append(esc(x[i])).append("\":").append(raw?value:"\""+esc(value)+"\"");}return b.append('}').toString();}
+ static String obj(Map<String,String>r){StringBuilder b=new StringBuilder("{");boolean f=true;for(var e:r.entrySet()){if(!f)b.append(',');f=false;b.append('"').append(esc(e.getKey())).append("\":");String v=e.getValue()==null?"":e.getValue();if(v.equals("true")||v.equals("false")||v.matches("-?\\d+"))b.append(v);else b.append('"').append(esc(v)).append('"');}return b.append('}').toString();}
+ static String obj2(String...x){StringBuilder b=new StringBuilder("{");for(int i=0;i<x.length;i+=2){if(i>0)b.append(',');String value=x[i+1]==null?"":x[i+1];boolean raw=value.matches("-?\\d+")||value.equals("true")||value.equals("false")||value.equals("null")||value.startsWith("[")||value.startsWith("{");b.append('"').append(esc(x[i])).append("\":").append(raw?value:"\""+esc(value)+"\"");}return b.append('}').toString();}
  static String array(List<Map<String,String>>a){StringBuilder b=new StringBuilder("[");boolean f=true;for(var r:a){if(!f)b.append(',');f=false;b.append(obj(r));}return b.append(']').toString();}
- static String esc(String s){return s==null?"":s.replace("\\","\\\\").replace("\"","\\\"").replace("\n"," ");}
+ static String esc(String s){return JsonUtil.escape(s);}
  static void send(HttpExchange e,int c,String b)throws IOException{byte[]x=b.getBytes(StandardCharsets.UTF_8);e.getResponseHeaders().set("Content-Type","application/json; charset=utf-8");e.sendResponseHeaders(c,x.length);try(OutputStream o=e.getResponseBody()){o.write(x);}}
  static void file(HttpExchange e,String f,String type)throws IOException{Path p=Paths.get(f);if(!Files.exists(p)){send(e,404,"missing file");return;}byte[]x=Files.readAllBytes(p);e.getResponseHeaders().set("Content-Type",type);e.sendResponseHeaders(200,x.length);try(OutputStream o=e.getResponseBody()){o.write(x);}}
  static String mime(String p){if(p.endsWith(".css"))return"text/css";if(p.endsWith(".js"))return"application/javascript";if(p.endsWith(".jpg")||p.endsWith(".jpeg"))return"image/jpeg";if(p.endsWith(".png"))return"image/png";if(p.endsWith(".svg"))return"image/svg+xml";if(p.endsWith(".webp"))return"image/webp";return"text/plain";}

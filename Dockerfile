@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /app/out /app/data/notes \
     && javac --release 17 -cp "/app/backend/lib/*" -d /app/out \
-       src/SmartCampusServer.java src/GateModule.java \
+       src/*.java \
        src/main/java/com/smartcampus/model/*.java \
        src/main/java/com/smartcampus/service/*.java \
        src/main/java/com/smartcampus/navigation/*.java \

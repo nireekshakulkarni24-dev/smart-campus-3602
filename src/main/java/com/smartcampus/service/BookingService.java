@@ -6,5 +6,6 @@ public class BookingService {
         for(Booking existing: bookings) if(existing.overlaps(booking)) throw new BookingConflictException("Resource is already booked for the requested time.");
         bookings.add(booking);
     }
+    public synchronized void clear(){ bookings.clear(); }
     public synchronized List<Booking> getBookings(){ return List.copyOf(bookings); }
 }

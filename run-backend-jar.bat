@@ -24,26 +24,13 @@ for /f "tokens=5" %%a in ('netstat -aon ^| findstr :8080 ^| findstr LISTENING') 
   taskkill /f /pid %%a >nul 2>&1
 )
 
-:: Ensure Windows Firewall allows inbound TCP 8080 for mobile access
-netsh advfirewall firewall show rule name="SmartCampus360_8080" >nul 2>&1
-if errorlevel 1 (
-  echo [Firewall] Allowing TCP port 8080 in Windows Firewall for mobile access...
-  powershell -NoProfile -Command "try { Start-Process netsh -ArgumentList 'advfirewall firewall add rule name=\"SmartCampus360_8080\" dir=in action=allow protocol=TCP localport=8080 profile=any' -Verb RunAs -Wait } catch {}"
-)
-
-if exist "%USERPROFILE%\Desktop\android_tools\sdk\platform-tools\adb.exe" (
-  "%USERPROFILE%\Desktop\android_tools\sdk\platform-tools\adb.exe" reverse tcp:8080 tcp:8080 >nul 2>&1
-)
-
 echo ======================================================================
 echo           SMART CAMPUS 360 - BACKEND SERVER
 echo ======================================================================
 echo.
 echo Starting backend server on http://0.0.0.0:8080
-powershell -NoProfile -Command "Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -notlike '*Loopback*' -and $_.IPAddress -notlike '169.254*' } | ForEach-Object { Write-Host ('Mobile URL: http://' + $_.IPAddress + ':8080 (' + $_.InterfaceAlias + ')') }"
-echo PC URL:     http://localhost:8080
 echo Using Java Runtime: "%JAVA_EXE%"
-echo Keep this window open while using the mobile or web app!
+echo Keep this window open while using the mobile app!
 echo.
 
 "%JAVA_EXE%" --add-modules jdk.httpserver -cp "SmartCampusBackend.jar;backend\lib\*" SmartCampusServer

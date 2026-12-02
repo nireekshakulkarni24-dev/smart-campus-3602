@@ -16,6 +16,8 @@ android/local.properties
 # Local database and runtime data
 data/
 *.db
+*.db.bak
+*.db.old
 
 # Build artifacts and caches
 out/
