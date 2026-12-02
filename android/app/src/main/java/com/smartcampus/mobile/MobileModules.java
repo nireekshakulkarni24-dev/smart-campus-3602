@@ -46,7 +46,7 @@ public final class MobileModules {
         }
         ScrollView sv = new ScrollView(act);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setBackground(UIHelper.shapeDrawable(act, MuiTheme.Palette.SURFACE, MuiTheme.Palette.GLASS_BORDER_LIGHT, MuiTheme.Shape.RADIUS_XL, 1));
+        body.setBackground(UIHelper.shapeDrawable(act, MuiTheme.Palette.GLASS_LIGHT_STRONG, MuiTheme.Palette.GLASS_BORDER_LIGHT, MuiTheme.Shape.RADIUS_XL, 1));
         int p = UIHelper.dp(act, 20);
         body.setPadding(p, p, p, p);
         sv.addView(body);
