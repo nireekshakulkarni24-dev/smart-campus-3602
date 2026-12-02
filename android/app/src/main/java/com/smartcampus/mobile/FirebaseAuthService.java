@@ -1,4 +1,4 @@
-﻿package com.smartcampus.mobile;
+package com.smartcampus.mobile;
 
 import android.content.Context;
 import org.json.JSONObject;
