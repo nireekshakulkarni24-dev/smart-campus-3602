@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: smartcampus360-backend
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: SMARTCAMPUS_DATA_DIR
+        value: /app/data
+      - key: FIREBASE_API_KEY
+        sync: false

@@ -1,0 +1,53 @@
+plugins { id 'com.android.application' }
+
+def configuredBackendUrl = (project.findProperty('SMARTCAMPUS_BACKEND_URL') ?: System.getenv('SMARTCAMPUS_BACKEND_URL') ?: 'https://smartcampus360-backend.onrender.com').toString().trim()
+def configuredFirebaseKey = (project.findProperty('SMARTCAMPUS_FIREBASE_API_KEY') ?: System.getenv('SMARTCAMPUS_FIREBASE_API_KEY') ?: '').toString().trim()
+
+android {
+    namespace 'com.smartcampus.mobile'
+    compileSdk 34
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    defaultConfig {
+        applicationId 'com.smartcampus.mobile'
+        minSdk 23
+        targetSdk 28
+        versionCode 2
+        versionName '2.0.0'
+        buildConfigField 'String', 'BACKEND_BASE_URL', "\"${configuredBackendUrl.replace('"', '\\"')}\""
+        buildConfigField 'String', 'FIREBASE_API_KEY', "\"${configuredFirebaseKey.replace('"', '\\"')}\""
+    }
+    signingConfigs {
+        release {
+            def ksFile = project.findProperty('RELEASE_STORE_FILE')
+            if (ksFile) {
+                storeFile file(ksFile.toString())
+                storePassword project.findProperty('RELEASE_STORE_PASSWORD')?.toString()
+                keyAlias project.findProperty('RELEASE_KEY_ALIAS')?.toString()
+                keyPassword project.findProperty('RELEASE_KEY_PASSWORD')?.toString()
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (project.findProperty('RELEASE_STORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+    lint {
+        checkReleaseBuilds = false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+}

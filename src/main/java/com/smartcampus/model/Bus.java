@@ -1,0 +1,2 @@
+package com.smartcampus.model;
+public class Bus { private final String number,route; private String status,eta; public Bus(String number,String route,String status,String eta){this.number=number;this.route=route;this.status=status;this.eta=eta;} public void updateStatus(String status,String eta){this.status=status;this.eta=eta;} public String getNumber(){return number;} public String getRoute(){return route;} public String getStatus(){return status;} public String getEta(){return eta;} }

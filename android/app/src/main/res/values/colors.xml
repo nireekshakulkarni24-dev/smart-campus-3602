@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sapphire_blue">#1E56C5</color>
+    <color name="cobalt_blue">#2563EB</color>
+    <color name="deep_navy">#0F2B6B</color>
+    <color name="sky_bg">#EAF1FF</color>
+    <color name="glass_white">#D9FFFFFF</color>
+    <color name="ink">#0F172A</color>
+    <color name="muted">#526077</color>
+</resources>

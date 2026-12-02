@@ -1,0 +1,32 @@
+# Signing keys, secrets, and credentials
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+.env
+.env.*
+keystore.properties
+google-services.json
+**/google-services.json
+
+# Machine-local paths
+android/local.properties
+
+# Local database and runtime data
+data/
+*.db
+
+# Build artifacts and caches
+out/
+*.class
+*.apk
+*.aab
+*.zip
+*.log
+android/.gradle/
+android/build/
+android/app/build/
+
+# Oversized binary (>100 MB GitHub limit; fetched in Dockerfile during Render build)
+backend/lib/opencv-4.9.0-0.jar

@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1E56C5">
+<title>SMART CAMPUS 360 | GM University</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231E56C5'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2393C5FD' stroke-width='2.5' stroke-dasharray='92 28' stroke-linecap='round'/%3E%3Cpath d='M32 18L46 24.5L32 31L18 24.5Z' fill='%23FFFFFF'/%3E%3Cpath d='M23 28V35C23 38.2 27 40.5 32 40.5C37 40.5 41 38.2 41 35V28L32 32.2Z' fill='%2393C5FD'/%3E%3Cpath d='M24 45H40' stroke='%23FFFFFF' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<div id="intro" aria-label="GM University Smart Campus 360 introduction">
+  <div class="intro-emblem">GM</div>
+  <div class="intro-university">GM UNIVERSITY</div>
+  <div class="intro-title">SMART CAMPUS <span>360</span></div>
+  <div class="intro-subtitle">CONNECTED CAMPUS ECOSYSTEM</div>
+  <div class="intro-line"></div>
+</div>
+
+<div id="login">
+  <!-- Top Announcement / Utility Strip (Reference 1) -->
+  <div class="top-strip">
+    <div class="top-strip-inner">
+      <div class="strip-left">
+        <span>🎓 GM University · Smart Campus 360</span>
+        <span>⚡ 20+ Integrated Modules</span>
+        <span>🔒 Local Campus Server</span>
+      </div>
+      <div class="strip-right">
+        <a href="#portal-signin" onclick="quickFill('student','student','STUDENT')">Student</a>
+        <a href="#portal-signin" onclick="quickFill('faculty','faculty','FACULTY')">Faculty</a>
+        <a href="#portal-signin" onclick="quickFill('hostelstudent','hostelstudent','HOSTEL_STUDENT')">Hostel</a>
+        <a href="#portal-signin" onclick="quickFill('admin','admin','ADMIN')">Admin</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Sticky Navbar (Reference 1) -->
+  <header class="landing-nav">
+    <div class="landing-nav-inner">
+      <div class="landing-brand">
+        <div class="brand-badge">GM</div>
+        <div>
+          <strong>SmartCampus<span>360</span></strong>
+          <small>GM University Ecosystem</small>
+        </div>
+      </div>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#hero-top" class="active">Home</a>
+        <a href="#portal-signin">Portals</a>
+        <a href="#modules-grid">Modules</a>
+        <a href="#campus-showcase">Campus</a>
+        <a href="#updates-band">Updates</a>
+      </nav>
+      <a href="#portal-signin" class="nav-login-btn">Login ↗</a>
+    </div>
+  </header>
+
+  <!-- Hero Section with Sky-Blue Arch + College Photo Background (Reference 1 + Reference 3) -->
+  <section id="hero-top" class="arch-hero">
+    <div class="arch-dome" aria-hidden="true"></div>
+
+    <!-- Curved Orbital Badges -->
+    <div class="orbital-arc" aria-hidden="true">
+      <div class="orb-badge o1" title="Digital Twin"><span>🌐</span></div>
+      <div class="orb-badge o2" title="Smart Library"><span>📚</span></div>
+      <div class="orb-badge o3" title="GM University"><span>🏛️</span></div>
+      <div class="orb-badge o4" title="Fee Portal"><span>💳</span></div>
+      <div class="orb-badge o5" title="AI Copilot"><span>🤖</span></div>
+    </div>
+
+    <div class="arch-hero-content">
+      <span class="blue-pill">AI-POWERED CAMPUS PLATFORM</span>
+      <h1>Will You Master Your<br><span>Smart Campus 360?</span></h1>
+      <p>One unified university portal for academics, Digital Twin room tracking, Razorpay fee verification, hostel management, bus routing, and AI Gate Entry.</p>
+
+      <div class="trust-row">
+        <div class="trust-avatars">
+          <span>AV</span><span>RK</span><span>SP</span><span>RD</span>
+        </div>
+        <div class="trust-meta">
+          <div class="stars">★★★★★</div>
+          <span>Trusted across 6 campus role portals</span>
+        </div>
+      </div>
+
+      <div class="hero-cta-row">
+        <a href="#portal-signin" class="btn-blue-primary">Sign In to Portal →</a>
+        <a href="#modules-grid" class="btn-white-outline">Explore 20+ Modules</a>
+      </div>
+    </div>
+
+    <!-- Real College Photo Panorama at Base of Hero -->
+    <div class="hero-campus-panorama">
+      <img src="/web/campus-hero.jpg" alt="GM University Campus Building">
+      <div class="panorama-fade"></div>
+      <div class="panorama-stats">
+        <div class="p-stat"><strong>20+</strong><span>Campus Modules</span></div>
+        <div class="p-stat"><strong>6</strong><span>Role Portals</span></div>
+        <div class="p-stat"><strong>360°</strong><span>Digital Twin</span></div>
+        <div class="p-stat"><strong>24/7</strong><span>Campus Copilot</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Split Portal Sign-In & Campus Amphitheatre Showcase -->
+  <section id="portal-signin" class="portal-section">
+    <div class="portal-grid">
+      <!-- Left: Real Amphitheatre Photo + Live Campus Tour Canvas -->
+      <div id="campus-showcase" class="campus-visual-card">
+        <div class="campus-photo-header">
+          <img src="/web/campus-amphitheatre.jpg" alt="Campus Amphitheatre">
+          <div class="campus-photo-overlay">
+            <span class="blue-pill light">LIVE CAMPUS ECOSYSTEM</span>
+            <h2>Built for Every Role on Campus</h2>
+            <p>Students, Faculty, Wardens, Library, Security &amp; Administration synchronized on one local database.</p>
+          </div>
+        </div>
+        <div class="campus-tour-box">
+          <div class="login-media" aria-label="Animated campus-tour preview">
+            <canvas id="campusCanvas" width="640" height="220" aria-hidden="true"></canvas>
+            <video id="campusVideo" muted autoplay playsinline aria-label="A short generated campus-tour preview" hidden></video>
+            <span>CAMPUS TOUR PREVIEW · LEARN · PLAY · INNOVATE</span>
+          </div>
+          <div class="quick-roles-bar">
+            <span>Quick Demo Fill:</span>
+            <button type="button" class="role-chip" onclick="quickFill('student','student','STUDENT')">Student</button>
+            <button type="button" class="role-chip" onclick="quickFill('faculty','faculty','FACULTY')">Faculty</button>
+            <button type="button" class="role-chip" onclick="quickFill('admin','admin','ADMIN')">Admin</button>
+            <button type="button" class="role-chip" onclick="quickFill('hostelstudent','hostelstudent','HOSTEL_STUDENT')">Hostel</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Portal Sign-In Card (Preserves all app.js IDs) -->
+      <div class="login">
+        <div class="login-head">
+          <div class="mark">GM</div>
+          <div>
+            <div class="university-name">GM UNIVERSITY</div>
+            <h2>Sign in to your portal</h2>
+          </div>
+        </div>
+        <p class="login-sub">Select your campus role and enter your credentials to open your dashboard.</p>
+        <label for="loginRole">Choose your portal</label>
+        <select id="loginRole">
+          <option value="STUDENT">Student</option>
+          <option value="FACULTY">Faculty</option>
+          <option value="ADMIN">Admin</option>
+          <option value="HOSTEL_STUDENT">Hostel Student</option>
+          <option value="HOSTEL_WARDEN">Hostel Warden</option>
+          <option value="HOSTEL_ADMIN">Hostel Admin</option>
+        </select>
+        <label for="u">Username</label>
+        <input id="u" placeholder="Enter your username" autocomplete="username">
+        <label for="p">Password</label>
+        <input id="p" type="password" placeholder="Enter your password" autocomplete="current-password">
+        <button onclick="login()">Sign in to your campus →</button>
+        <small>Demo access: admin/admin · faculty/faculty · student/student · hostelstudent/hostelstudent · warden/warden · hosteladmin/hosteladmin</small>
+        <div id="err" role="alert"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Rich 6-Card Modules Grid (Filled, Zero Plain Gaps) -->
+  <section id="modules-grid" class="modules-section">
+    <div class="section-head">
+      <span class="blue-pill">COMPLETE SUITE</span>
+      <h2>Everything Your Campus Needs, In One Place</h2>
+      <p>Designed with Cobalt Sapphire Blue clarity and packed with real-time academic, hostel, and smart campus tools.</p>
+    </div>
+    <div class="bento-grid">
+      <article class="bento-card">
+        <div class="bento-icon c-blue">🌐</div>
+        <h3>Campus Digital Twin</h3>
+        <p>Live status, capacity, equipment, and next bookings across labs, classrooms, and auditoriums.</p>
+        <span class="bento-tag">Live Telemetry</span>
+      </article>
+      <article class="bento-card">
+        <div class="bento-icon c-indigo">💳</div>
+        <h3>College &amp; Hostel Fees</h3>
+        <p>Separate fee structures, Razorpay test checkout, verified PDF receipts, and admin CSV reports.</p>
+        <span class="bento-tag">Verified Receipts</span>
+      </article>
+      <article class="bento-card">
+        <div class="bento-icon c-sky">🤖</div>
+        <h3>Copilot &amp; What-If</h3>
+        <p>Instant answers for schedules and attendance plus conflict-free booking &amp; alternative room simulation.</p>
+        <span class="bento-tag">AI &amp; Conflict Engine</span>
+      </article>
+      <article class="bento-card">
+        <div class="bento-icon c-gold">📚</div>
+        <h3>Smart Library &amp; Notes</h3>
+        <p>Illustrated book catalogue with 14-day loan tracking, overdue status, and downloadable faculty study notes.</p>
+        <span class="bento-tag">14-Day Loans</span>
+      </article>
+      <article class="bento-card">
+        <div class="bento-icon c-emerald">🚌</div>
+        <h3>Transport, Sports &amp; Events</h3>
+        <p>City bus routes, sports registrations, technical event notices, and Lost &amp; Found campus desk.</p>
+        <span class="bento-tag">Campus Life</span>
+      </article>
+      <article class="bento-card">
+        <div class="bento-icon c-blue">🛡️</div>
+        <h3>AI Gate Entry &amp; Hostel</h3>
+        <p>Encrypted face templates, signed QR digital IDs, room &amp; bed allocation, mess menus, and leave approvals.</p>
+        <span class="bento-tag">Security &amp; Hostel</span>
+      </article>
+    </div>
+  </section>
+
+  <!-- Deep Sapphire Campus Banner -->
+  <section id="updates-band" class="sapphire-band">
+    <div class="sapphire-inner">
+      <div class="sapphire-copy">
+        <span class="blue-pill light">GM UNIVERSITY · SMART CAMPUS 360</span>
+        <h2>Ready to explore your connected campus?</h2>
+        <p>Sign in with any demo role above or connect from the Smart Campus 360 Android app on the same Wi-Fi network.</p>
+      </div>
+      <div class="sapphire-actions">
+        <a href="#portal-signin" class="btn-white-solid">Launch Portal →</a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="landing-footer">
+    <div class="footer-inner">
+      <div>
+        <strong>GM University · Smart Campus 360</strong>
+        <p>Sapphire Campus Edition · Integrated Academics, Hostel, Transport &amp; AI Gate</p>
+      </div>
+      <span>Server Port 8080 · Local Academic Prototype</span>
+    </div>
+  </footer>
+</div>
+
+<!-- Authenticated App Shell -->
+<div id="app" hidden>
+  <aside>
+    <div class="brand">
+      <div class="brand-badge">GM</div>
+      <div>GM <span>UNIVERSITY</span><small>SMART CAMPUS 360</small></div>
+    </div>
+    <div id="who"></div>
+    <nav id="nav"></nav>
+    <button class="logout" onclick="logout()">Logout</button>
+  </aside>
+  <main>
+    <header>
+      <div>
+        <h2 id="title">Dashboard</h2>
+        <p id="sub">Your campus at a glance</p>
+      </div>
+      <div id="role" class="role"></div>
+    </header>
+    <section id="content"></section>
+  </main>
+</div>
+
+<script src="/web/app.js"></script>
+<script src="/web/gate.js"></script>
+<script src="/web/hostel-fees.js"></script>
+<script src="/web/login-motion.js"></script>
+<script>
+function quickFill(u,p,r){
+  const ue=document.getElementById('u'), pe=document.getElementById('p'), re=document.getElementById('loginRole');
+  if(ue) ue.value=u; if(pe) pe.value=p; if(re) re.value=r;
+  ue?.focus();
+}
+window.addEventListener('load',()=>setTimeout(()=>document.getElementById('intro')?.classList.add('intro-done'),1500));
+</script>
+</body>
+</html>
