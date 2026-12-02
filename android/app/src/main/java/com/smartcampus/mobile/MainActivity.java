@@ -1085,7 +1085,9 @@ public class MainActivity extends Activity {
         fclp.setMargins(UIHelper.dp(this, 6), 0, 0, 0);
         feeCard.setLayoutParams(fclp);
         feeCard.setOnClickListener(v -> switchTab("fees"));
-        feeCard.addView(UIHelper.createOverline(this, "FEES DUE", MuiTheme.Palette.MUTED));
+        boolean isFacultyRole = "FACULTY".equals(userRole);
+        String homeFeeType = userRole.startsWith("HOSTEL_") ? "HOSTEL" : "COLLEGE";
+        feeCard.addView(UIHelper.createOverline(this, isFacultyRole ? "COURSES" : ("HOSTEL".equals(homeFeeType) ? "HOSTEL FEES" : "FEES DUE"), MuiTheme.Palette.MUTED));
         TextView feeVal = UIHelper.createTitle(this, "—", 22);
         feeVal.setPadding(0, UIHelper.dp(this, 6), 0, UIHelper.dp(this, 6));
         feeCard.addView(feeVal);
@@ -1096,29 +1098,47 @@ public class MainActivity extends Activity {
 
         body.addView(kpiRow);
 
-        api.get("/api/fees/summary?type=COLLEGE", new ApiClient.Callback() {
-            @Override public void onSuccess(String res) {
-                try {
-                    JSONObject j = new JSONObject(res);
-                    double pending = j.optDouble("pending", 0.0);
-                    if (pending <= 0) {
-                        feeVal.setText("₹0");
-                        feeBadge.setText("Paid");
+        if (isFacultyRole) {
+            api.get("/api/dashboard?role=FACULTY", new ApiClient.Callback() {
+                @Override public void onSuccess(String res) {
+                    try {
+                        JSONObject j = new JSONObject(res);
+                        feeVal.setText(j.optString("courses", "4"));
+                        feeBadge.setText("Active");
                         feeBadge.setBackground(UIHelper.shapeDrawable(MainActivity.this, MuiTheme.Palette.SUCCESS_BG, 0, MuiTheme.Shape.RADIUS_PILL, 0));
                         feeBadge.setTextColor(MuiTheme.Palette.SUCCESS);
-                    } else {
-                        feeVal.setText("₹" + String.format(Locale.US, "%,.0f", pending));
-                        feeBadge.setText("Pay now");
-                        feeBadge.setBackground(UIHelper.shapeDrawable(MainActivity.this, MuiTheme.Palette.WARNING_BG, 0, MuiTheme.Shape.RADIUS_PILL, 0));
-                        feeBadge.setTextColor(MuiTheme.Palette.WARNING);
-                    }
-                } catch (Exception ignored) {}
-            }
-            @Override public void onError(String err) {
-                feeVal.setText("Pending");
-                feeBadge.setText("Offline");
-            }
-        });
+                    } catch (Exception ignored) {}
+                }
+                @Override public void onError(String err) {
+                    feeVal.setText("—");
+                    feeBadge.setText("Offline");
+                }
+            });
+        } else {
+            api.get("/api/fees/summary?type=" + homeFeeType, new ApiClient.Callback() {
+                @Override public void onSuccess(String res) {
+                    try {
+                        JSONObject j = new JSONObject(res);
+                        double pending = j.optDouble("pending", 0.0);
+                        if (pending <= 0) {
+                            feeVal.setText("₹0");
+                            feeBadge.setText("Paid");
+                            feeBadge.setBackground(UIHelper.shapeDrawable(MainActivity.this, MuiTheme.Palette.SUCCESS_BG, 0, MuiTheme.Shape.RADIUS_PILL, 0));
+                            feeBadge.setTextColor(MuiTheme.Palette.SUCCESS);
+                        } else {
+                            feeVal.setText("₹" + String.format(Locale.US, "%,.0f", pending));
+                            feeBadge.setText("Pay now");
+                            feeBadge.setBackground(UIHelper.shapeDrawable(MainActivity.this, MuiTheme.Palette.WARNING_BG, 0, MuiTheme.Shape.RADIUS_PILL, 0));
+                            feeBadge.setTextColor(MuiTheme.Palette.WARNING);
+                        }
+                    } catch (Exception ignored) {}
+                }
+                @Override public void onError(String err) {
+                    feeVal.setText("Pending");
+                    feeBadge.setText("Offline");
+                }
+            });
+        }
 
         TextView secTitle = UIHelper.createTitle(this, "Campus Services", 18);
         secTitle.setPadding(UIHelper.dp(this, 2), UIHelper.dp(this, 6), 0, UIHelper.dp(this, 10));
@@ -2258,13 +2278,23 @@ public class MainActivity extends Activity {
     private void loadFeesTab() {
         mainContentArea.addView(createPageHeader("Fees & Payments"));
 
+        if ("FACULTY".equals(userRole)) {
+            LinearLayout infoCard = UIHelper.createCard(this);
+            infoCard.addView(UIHelper.createTitle(this, "Faculty Account", 16));
+            infoCard.addView(UIHelper.createSubtitle(this, "Fee payments and student ledgers apply to Student, Hostel Student, and Administrator accounts.", 13));
+            mainContentArea.addView(infoCard);
+            return;
+        }
+
+        final String feeType = userRole.startsWith("HOSTEL_") ? "HOSTEL" : "COLLEGE";
+
         LinearLayout summaryCard = UIHelper.createGlassCard(
             this,
             MuiTheme.Palette.GLASS_DARK,
             MuiTheme.Palette.GLASS_BORDER_DARK,
             MuiTheme.Shape.RADIUS_XL
         );
-        summaryCard.addView(UIHelper.createBadge(this, "Term Fees 2026", UIHelper.BadgeTone.BLUE));
+        summaryCard.addView(UIHelper.createBadge(this, "HOSTEL".equals(feeType) ? "Hostel Fees 2026" : "Term Fees 2026", UIHelper.BadgeTone.BLUE));
 
         TextView amountTitle = UIHelper.createTitle(this, "Loading...", 28);
         amountTitle.setTextColor(Color.WHITE);
@@ -2300,7 +2330,7 @@ public class MainActivity extends Activity {
         historyCard.addView(historyList);
         mainContentArea.addView(historyCard);
 
-        api.get("/api/fees/summary?type=COLLEGE", new ApiClient.Callback() {
+        api.get("/api/fees/summary?type=" + feeType, new ApiClient.Callback() {
             @Override public void onSuccess(String response) {
                 try {
                     JSONObject res = new JSONObject(response);
@@ -2317,7 +2347,7 @@ public class MainActivity extends Activity {
                         amountTitle.setText("₹" + String.format(Locale.US, "%,.2f", pending));
                         payButton.setVisibility(View.VISIBLE);
                         payButton.setText("Pay ₹" + String.format(Locale.US, "%,.0f", pending));
-                        payButton.setOnClickListener(v -> showPaymentGatewayDialog(pending, "COLLEGE", "Academic Term Fee"));
+                        payButton.setOnClickListener(v -> showPaymentGatewayDialog(pending, feeType, "HOSTEL".equals(feeType) ? "Hostel Fee" : "Academic Term Fee"));
                     }
 
                     statsRow1.removeAllViews();
@@ -2352,7 +2382,7 @@ public class MainActivity extends Activity {
             @Override public void onError(String error) { amountTitle.setText("Failed: " + error); }
         });
 
-        api.get("/api/fees/history?type=COLLEGE", new ApiClient.Callback() {
+        api.get("/api/fees/history?type=" + feeType, new ApiClient.Callback() {
             @Override public void onSuccess(String response) {
                 try {
                     JSONArray arr = new JSONArray(response);

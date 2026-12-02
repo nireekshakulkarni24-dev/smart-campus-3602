@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1E56C5">
+<meta name="smartcampus-api-base" content="">
 <title>SMART CAMPUS 360 | GM University</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231E56C5'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2393C5FD' stroke-width='2.5' stroke-dasharray='92 28' stroke-linecap='round'/%3E%3Cpath d='M32 18L46 24.5L32 31L18 24.5Z' fill='%23FFFFFF'/%3E%3Cpath d='M23 28V35C23 38.2 27 40.5 32 40.5C37 40.5 41 38.2 41 35V28L32 32.2Z' fill='%2393C5FD'/%3E%3Cpath d='M24 45H40' stroke='%23FFFFFF' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/web/style.css">
@@ -151,11 +152,30 @@
           <option value="HOSTEL_WARDEN">Hostel Warden</option>
           <option value="HOSTEL_ADMIN">Hostel Admin</option>
         </select>
-        <label for="u">Username</label>
-        <input id="u" placeholder="Enter your username" autocomplete="username">
+        <label for="u">Email or Username</label>
+        <input id="u" placeholder="Enter your email or username" autocomplete="username">
         <label for="p">Password</label>
         <input id="p" type="password" placeholder="Enter your password" autocomplete="current-password">
         <button onclick="login()">Sign in to your campus →</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px">
+          <a href="#portal-signin" onclick="toggleRegBox();return false" style="color:#1E56C5;font-weight:600;text-decoration:none">Create Account</a>
+          <a href="#portal-signin" onclick="forgotWeb();return false" style="color:#1E56C5;font-weight:600;text-decoration:none">Forgot Password?</a>
+        </div>
+        <div id="regBox" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid #dbeafe">
+          <label for="regName">Full Name</label>
+          <input id="regName" placeholder="Enter your full name" autocomplete="name">
+          <label for="regRole">Account Role</label>
+          <select id="regRole">
+            <option value="STUDENT">Student</option>
+            <option value="FACULTY">Faculty</option>
+            <option value="HOSTEL_STUDENT">Hostel Student</option>
+          </select>
+          <label for="regEmail">University Email</label>
+          <input id="regEmail" type="email" placeholder="student@smartcampus.edu" autocomplete="email">
+          <label for="regPass">Password (min 6 chars)</label>
+          <input id="regPass" type="password" placeholder="Create password" autocomplete="new-password">
+          <button type="button" onclick="registerWeb()">Create Account →</button>
+        </div>
         <small>Demo access: admin/admin · faculty/faculty · student/student · hostelstudent/hostelstudent · warden/warden · hosteladmin/hosteladmin</small>
         <div id="err" role="alert"></div>
       </div>
@@ -266,6 +286,10 @@ function quickFill(u,p,r){
   const ue=document.getElementById('u'), pe=document.getElementById('p'), re=document.getElementById('loginRole');
   if(ue) ue.value=u; if(pe) pe.value=p; if(re) re.value=r;
   ue?.focus();
+}
+function toggleRegBox(){
+  const box=document.getElementById('regBox');
+  if(box) box.hidden=!box.hidden;
 }
 window.addEventListener('load',()=>setTimeout(()=>document.getElementById('intro')?.classList.add('intro-done'),1500));
 </script>

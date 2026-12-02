@@ -6,7 +6,7 @@ COPY backend/lib/zxing-core-3.5.3.jar /app/backend/lib/zxing-core-3.5.3.jar
 COPY web /app/web
 COPY models /app/models
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates libgomp1 \
     && curl -fsSL -o /app/backend/lib/opencv-4.9.0-0.jar \
        https://repo1.maven.org/maven2/org/openpnp/opencv/4.9.0-0/opencv-4.9.0-0.jar \
     && rm -rf /var/lib/apt/lists/* \
