@@ -20,6 +20,7 @@ public final class CampusDataSeeder {
         ensureQuizzes();
         ensureHostelRelations();
         ensureHealthDesk();
+        ensurePlacements();
         ensureCampusMap();
         SmartCampusServer.CAMPUS_GRAPH.reload(
                 SmartCampusServer.tables.getOrDefault("campus_locations", List.of()),
@@ -538,6 +539,32 @@ public final class CampusDataSeeder {
                         "data_origin", "SAMPLE"
                 ));
             }
+        }
+    }
+
+    private static void ensurePlacements() {
+        if (!SmartCampusServer.tables.getOrDefault("placement_drives", List.of()).isEmpty()) return;
+        String[][] drives = {
+                {"Google Cloud", "Cloud Software Engineering Intern", "INTERNSHIP", "INR 80,000/month", "7.5", "Bengaluru / Hybrid", LocalDate.now().plusDays(18).toString(), "Build distributed Java/Go backend services and CI/CD pipelines."},
+                {"Infosys", "Specialist Programmer (Full-Time)", "FULL_TIME", "INR 9.5 LPA", "7.0", "Mysuru / Bengaluru", LocalDate.now().plusDays(25).toString(), "Full-stack Java, React, SQL, and cloud engineering role."},
+                {"TCS", "Data & Analytics Trainee", "FULL_TIME", "INR 7.2 LPA", "6.5", "Bengaluru", LocalDate.now().plusDays(30).toString(), "SQL, Python data pipelines, and enterprise analytics dashboarding."},
+                {"IBM Research", "AI & Applied ML Intern", "INTERNSHIP", "INR 65,000/month", "8.0", "Bengaluru", LocalDate.now().plusDays(21).toString(), "LLM evaluation, Python model engineering, and retrieval workflows."}
+        };
+        for (String[] d : drives) {
+            SmartCampusServer.add("placement_drives", SmartCampusServer.m(
+                    "company", d[0],
+                    "title", d[1],
+                    "drive_type", d[2],
+                    "package_ctc", d[3],
+                    "min_cgpa", d[4],
+                    "location", d[5],
+                    "deadline", d[6],
+                    "description", d[7],
+                    "status", "OPEN",
+                    "posted_by", "admin",
+                    "created_at", LocalDateTime.now().toString(),
+                    "data_origin", "SAMPLE"
+            ));
         }
     }
 

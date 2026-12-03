@@ -1130,3 +1130,91 @@ async function auditLogsPage(c) {
   const rows = await api('/api/audit-logs');
   c.innerHTML = `<div class="hero"><h2>System Audit Logs</h2><p>Database trail of sensitive administrative and security actions.</p></div>${hostelTable(rows, [['created_at', 'Time'], ['action', 'Action'], ['actor', 'Actor'], ['target', 'Target'], ['details', 'Details']])}`;
 }
+
+async function placementsPage(c) {
+  const data = await api('/api/placements');
+  const drives = data.drives || [];
+  const apps = data.applications || [];
+  const canPost = ['ADMIN', 'FACULTY'].includes(ROLE);
+  const appliedIds = new Set(apps.map(a => a.drive_id));
+  c.innerHTML = `
+    <div class="hero"><h2>Placements &amp; Internships</h2><p>Live campus recruitment drives, eligibility criteria, student applications, and shortlisting synced with the database.</p></div>
+    ${canPost ? `<div class="card" style="margin-bottom:16px"><h3>Post Placement / Internship Drive</h3><div class="form" style="padding:0;border:0">
+      <input id="plComp" placeholder="Company (e.g. Microsoft)">
+      <input id="plTitle" placeholder="Role Title (e.g. SWE Intern)">
+      <select id="plType"><option value="FULL_TIME">Full-Time</option><option value="INTERNSHIP">Internship</option></select>
+      <input id="plCtc" placeholder="Package / Stipend (e.g. INR 12 LPA)">
+      <input id="plCgpa" placeholder="Min CGPA" value="7.0">
+      <input id="plLoc" placeholder="Location" value="Bengaluru">
+      <input id="plDead" type="date">
+      <textarea id="plDesc" class="full" rows="2" placeholder="Role overview & required skills"></textarea>
+      <button onclick="createPlacementDrive()">Publish Drive</button>
+    </div></div>` : ''}
+    <div class="grid" style="margin-bottom:18px">
+      ${drives.map(d => {
+        const applied = appliedIds.has(d.id);
+        return `<div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+            <span class="badge">${escapeHtml(d.drive_type || 'FULL_TIME')}</span>
+            <span class="badge ${d.status === 'OPEN' ? 'ok' : ''}">${escapeHtml(d.status || 'OPEN')}</span>
+          </div>
+          <h3>${escapeHtml(d.company)} — ${escapeHtml(d.title)}</h3>
+          <p><strong>${escapeHtml(d.package_ctc)}</strong> · Min CGPA ${escapeHtml(d.min_cgpa || '6.0')} · ${escapeHtml(d.location || 'Campus')}</p>
+          <p class="muted">${escapeHtml(d.description || '')}</p>
+          <p class="muted">Deadline: ${escapeHtml(d.deadline || '-')}</p>
+          ${ROLE === 'STUDENT' ? (applied ? '<span class="badge ok">Already Applied</span>' : `<div style="margin-top:8px"><input id="res_${escapeHtml(d.id)}" placeholder="Resume / GitHub URL" style="margin-bottom:6px"><button onclick="applyPlacement('${escapeHtml(d.id)}')">Apply Now</button></div>`) : ''}
+        </div>`;
+      }).join('') || '<div class="empty">No placement drives posted yet.</div>'}
+    </div>
+    <div class="card">
+      <h3>${ROLE === 'STUDENT' ? 'My Applications' : 'Student Placement Applications'}</h3>
+      ${apps.length ? `<table><tr><th>Student</th><th>Company &amp; Role</th><th>Resume</th><th>Status</th><th>Applied</th>${canPost ? '<th>Action</th>' : ''}</tr>
+      ${apps.map(a => `<tr>
+        <td>${escapeHtml(a.student_name || a.username)} ${a.register_number ? `<small>(${escapeHtml(a.register_number)})</small>` : ''}</td>
+        <td>${escapeHtml(a.company)} — ${escapeHtml(a.title)}</td>
+        <td>${a.resume_link ? `<a href="${escapeHtml(a.resume_link)}" target="_blank" rel="noopener">View</a>` : '-'}</td>
+        <td><span class="badge">${escapeHtml(a.status)}</span></td>
+        <td>${escapeHtml((a.applied_at || '').slice(0, 10))}</td>
+        ${canPost ? `<td><button class="alt" onclick="reviewPlacementApp('${escapeHtml(a.id)}','SHORTLISTED')">Shortlist</button> <button onclick="reviewPlacementApp('${escapeHtml(a.id)}','SELECTED')">Select</button></td>` : ''}
+      </tr>`).join('')}</table>` : '<div class="empty">No placement applications submitted yet.</div>'}
+    </div>
+  `;
+}
+
+async function createPlacementDrive() {
+  try {
+    await api('/api/placements', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        company: $('plComp').value, title: $('plTitle').value, drive_type: $('plType').value,
+        package_ctc: $('plCtc').value, min_cgpa: $('plCgpa').value, location: $('plLoc').value,
+        deadline: $('plDead').value, description: $('plDesc').value
+      })
+    });
+    toast('Placement drive published', 'ok');
+    show('Placements');
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+async function applyPlacement(driveId) {
+  try {
+    const resume = document.getElementById('res_' + driveId)?.value || '';
+    await api('/api/placements/apply', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ drive_id: driveId, resume_link: resume, skills_note: 'Applied via Smart Campus 360' })
+    });
+    toast('Application submitted', 'ok');
+    show('Placements');
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+async function reviewPlacementApp(id, status) {
+  try {
+    await api('/api/placements/review', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, status })
+    });
+    toast('Application updated to ' + status, 'ok');
+    show('Placements');
+  } catch (e) { toast(e.message, 'bad'); }
+}

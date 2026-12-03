@@ -96,11 +96,11 @@ function buildNav() {
   } else if (ROLE === 'SECURITY') {
     x = ['Security Dashboard', 'Campus Map', 'Campus Copilot'];
   } else if (ROLE === 'ADMIN') {
-    x = ['Dashboard', 'My Profile', 'Students', 'Faculty', 'Departments', 'Courses', 'Timetable', 'Attendance', 'Hackathon Credits', 'Examinations', 'Quizzes', 'Resources', 'Digital Twin', 'What-If Simulator', 'Bookings', 'Library', 'Health Desk', 'Campus Map', 'Sports', 'Technical', 'Bus Routing', 'Lost & Found', 'Maintenance', 'Emergency Mode', 'Announcements', 'Events', 'Reports', 'Helpdesk', 'AI Gate Management', 'College Fee Management', 'Audit Logs', 'Campus Copilot'];
+    x = ['Dashboard', 'My Profile', 'Students', 'Faculty', 'Departments', 'Courses', 'Timetable', 'Attendance', 'Hackathon Credits', 'Examinations', 'Quizzes', 'Placements', 'Resources', 'Digital Twin', 'What-If Simulator', 'Bookings', 'Library', 'Health Desk', 'Campus Map', 'Sports', 'Technical', 'Bus Routing', 'Lost & Found', 'Maintenance', 'Emergency Mode', 'Announcements', 'Events', 'Reports', 'Helpdesk', 'AI Gate Management', 'College Fee Management', 'Audit Logs', 'Campus Copilot'];
   } else if (ROLE === 'FACULTY') {
-    x = ['Dashboard', 'My Profile', 'My Courses', 'My Students', 'Timetable', 'Attendance', 'Hackathon Credits', 'Examinations', 'Quizzes', 'Notes', 'Assignments', 'Health Desk', 'Campus Map', 'Digital Twin', 'What-If Simulator', 'Bookings', 'Campus Pulse', 'Skill Matching', 'Library', 'Sports', 'Technical', 'Gate Entry', 'Digital ID', 'Resources', 'Bus Routing', 'Lost & Found', 'Maintenance', 'Announcements', 'Events', 'Campus Copilot'];
+    x = ['Dashboard', 'My Profile', 'My Courses', 'My Students', 'Timetable', 'Attendance', 'Hackathon Credits', 'Examinations', 'Quizzes', 'Placements', 'Notes', 'Assignments', 'Health Desk', 'Campus Map', 'Digital Twin', 'What-If Simulator', 'Bookings', 'Campus Pulse', 'Skill Matching', 'Library', 'Sports', 'Technical', 'Gate Entry', 'Digital ID', 'Resources', 'Bus Routing', 'Lost & Found', 'Maintenance', 'Announcements', 'Events', 'Campus Copilot'];
   } else {
-    x = ['Dashboard', 'My Profile', 'My Courses', 'Timetable', 'Attendance', 'Hackathon Credits', 'Examinations', 'Quizzes', 'College Fees', 'Fee Notifications', 'Notes', 'Assignments', 'Library', 'Health Desk', 'Campus Map', 'Digital Twin', 'Smart Room Finder', 'My Bookings', 'Sports', 'Technical', 'Gate Entry', 'Digital ID', 'Bus Routing', 'Lost & Found', 'Announcements', 'Notifications', 'Emergency Mode', 'Campus Copilot', 'Helpdesk'];
+    x = ['Dashboard', 'My Profile', 'My Courses', 'Timetable', 'Attendance', 'Hackathon Credits', 'Examinations', 'Quizzes', 'Placements', 'College Fees', 'Fee Notifications', 'Notes', 'Assignments', 'Library', 'Health Desk', 'Campus Map', 'Digital Twin', 'Smart Room Finder', 'My Bookings', 'Sports', 'Technical', 'Gate Entry', 'Digital ID', 'Bus Routing', 'Lost & Found', 'Announcements', 'Notifications', 'Emergency Mode', 'Campus Copilot', 'Helpdesk'];
   }
   $('nav').innerHTML = x.map(a => `<button data-page="${escapeHtml(a)}" onclick="show('${escapeHtml(a)}')">${escapeHtml(a)}</button>`).join('');
 }
@@ -119,6 +119,7 @@ async function show(p) {
     if (p === 'Hackathon Credits') return hackathonPage(c);
     if (p === 'Examinations') return examsPage(c);
     if (p === 'Quizzes') return quizzesPage(c);
+    if (p === 'Placements') return placementsPage(c);
     if (p === 'Health Desk') return healthDeskPage(c);
     if (p === 'Campus Map') return campusMapPage(c);
     if (p === 'Departments') return departmentsPage(c);

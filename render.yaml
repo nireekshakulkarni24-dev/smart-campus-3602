@@ -10,6 +10,10 @@ services:
         value: /app/data
       - key: FIREBASE_API_KEY
         sync: false
+      - key: FIREBASE_RTDB_URL
+        value: https://smartcampus-360-nk24-default-rtdb.firebaseio.com
+      - key: FIREBASE_SERVICE_ACCOUNT_B64
+        sync: false
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET

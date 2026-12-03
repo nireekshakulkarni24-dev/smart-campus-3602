@@ -725,4 +725,108 @@ public final class MobileModules {
             @Override public void onError(String err) {}
         });
     }
+
+    public static void renderPlacements(Activity act, ApiClient api, LinearLayout container, String role, Runnable reloader) {
+        api.get("/api/placements", new ApiClient.Callback() {
+            @Override public void onSuccess(String res) {
+                try {
+                    container.removeAllViews();
+                    JSONObject j = new JSONObject(res);
+                    JSONArray drives = j.optJSONArray("drives");
+                    JSONArray apps = j.optJSONArray("applications");
+
+                    if ("ADMIN".equals(role) || "FACULTY".equals(role)) {
+                        LinearLayout formCard = UIHelper.createCard(act);
+                        formCard.addView(UIHelper.createTitle(act, "Post Placement / Internship Drive", 15));
+                        EditText compF = UIHelper.createInputField(act, "Company Name", false);
+                        EditText roleF = UIHelper.createInputField(act, "Job / Intern Title", false);
+                        EditText ctcF = UIHelper.createInputField(act, "Package / Stipend", false);
+                        UIHelper.addLabeledInput(act, formCard, "Company", compF);
+                        UIHelper.addLabeledInput(act, formCard, "Role Title", roleF);
+                        UIHelper.addLabeledInput(act, formCard, "Package / Stipend", ctcF);
+                        Button postBtn = UIHelper.createPrimaryButton(act, "Publish Drive", MuiTheme.Palette.BLUE_MAIN);
+                        postBtn.setOnClickListener(v -> {
+                            try {
+                                JSONObject req = new JSONObject();
+                                req.put("company", compF.getText().toString().trim());
+                                req.put("title", roleF.getText().toString().trim());
+                                req.put("package_ctc", ctcF.getText().toString().trim());
+                                api.post("/api/placements", req.toString(), new ApiClient.Callback() {
+                                    @Override public void onSuccess(String r) {
+                                        Toast.makeText(act, "Placement drive published", Toast.LENGTH_SHORT).show();
+                                        if (reloader != null) reloader.run();
+                                    }
+                                    @Override public void onError(String err) { Toast.makeText(act, err, Toast.LENGTH_LONG).show(); }
+                                });
+                            } catch (Exception ignored) {}
+                        });
+                        formCard.addView(postBtn);
+                        container.addView(formCard);
+                    }
+
+                    container.addView(UIHelper.createTitle(act, "Campus Placement & Internship Drives", 16));
+                    if (drives != null) {
+                        for (int i = 0; i < drives.length(); i++) {
+                            JSONObject d = drives.getJSONObject(i);
+                            String driveId = d.optString("id", "");
+                            boolean applied = false;
+                            if (apps != null) {
+                                for (int k = 0; k < apps.length(); k++) {
+                                    if (driveId.equals(apps.getJSONObject(k).optString("drive_id"))) {
+                                        applied = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            LinearLayout card = UIHelper.createCard(act);
+                            card.addView(UIHelper.createBadge(act, d.optString("drive_type", "FULL_TIME") + " · " + d.optString("status", "OPEN"), UIHelper.BadgeTone.BLUE));
+                            card.addView(UIHelper.createTitle(act, d.optString("company", "") + " — " + d.optString("title", ""), 15));
+                            card.addView(UIHelper.createSubtitle(act, d.optString("package_ctc", "") + " · Min CGPA " + d.optString("min_cgpa", "6.0") + " · " + d.optString("location", ""), 12));
+                            card.addView(UIHelper.createSubtitle(act, "Deadline: " + d.optString("deadline", "-"), 11));
+                            if ("STUDENT".equals(role)) {
+                                if (applied) {
+                                    card.addView(UIHelper.createBadge(act, "Applied", UIHelper.BadgeTone.SUCCESS));
+                                } else {
+                                    EditText resF = UIHelper.createInputField(act, "Resume / Portfolio URL (optional)", false);
+                                    Button applyBtn = UIHelper.createPrimaryButton(act, "Apply Now", MuiTheme.Palette.BLUE_MAIN);
+                                    applyBtn.setOnClickListener(v -> {
+                                        try {
+                                            JSONObject req = new JSONObject();
+                                            req.put("drive_id", driveId);
+                                            req.put("resume_link", resF.getText().toString().trim());
+                                            req.put("skills_note", "Applied from Android App");
+                                            api.post("/api/placements/apply", req.toString(), new ApiClient.Callback() {
+                                                @Override public void onSuccess(String r) {
+                                                    Toast.makeText(act, "Application submitted", Toast.LENGTH_SHORT).show();
+                                                    if (reloader != null) reloader.run();
+                                                }
+                                                @Override public void onError(String err) { Toast.makeText(act, err, Toast.LENGTH_LONG).show(); }
+                                            });
+                                        } catch (Exception ignored) {}
+                                    });
+                                    card.addView(resF);
+                                    card.addView(applyBtn);
+                                }
+                            }
+                            container.addView(card);
+                        }
+                    }
+
+                    if (apps != null && apps.length() > 0) {
+                        container.addView(UIHelper.createTitle(act, "Applications (" + apps.length() + ")", 15));
+                        for (int i = 0; i < apps.length(); i++) {
+                            JSONObject a = apps.getJSONObject(i);
+                            LinearLayout card = UIHelper.createCard(act);
+                            card.addView(UIHelper.createTitle(act, a.optString("company", "") + " — " + a.optString("title", ""), 14));
+                            card.addView(UIHelper.createSubtitle(act, a.optString("student_name", a.optString("username", "")) + " · Status: " + a.optString("status", "APPLIED"), 12));
+                            container.addView(card);
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+            @Override public void onError(String err) {
+                Toast.makeText(act, err, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
 }

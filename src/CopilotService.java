@@ -60,6 +60,9 @@ public final class CopilotService {
         if (containsAny(q, "event", "sport", "technical", "fest")) {
             parts.add(eventsAnswer());
         }
+        if (containsAny(q, "placement", "internship", "job", "recruit", "career", "package", "company")) {
+            parts.add(placementsAnswer(role, username));
+        }
 
         if (parts.isEmpty()) {
             return defaultSummary(role, name, username);
@@ -367,5 +370,17 @@ public final class CopilotService {
         long tech = SmartCampusServer.tables.getOrDefault("technical_events", List.of()).size();
         long sports = SmartCampusServer.tables.getOrDefault("sports_events", List.of()).size();
         return "Upcoming events in database: " + tech + " technical event(s) and " + sports + " sports event(s).";
+    }
+
+    private static String placementsAnswer(String role, String username) {
+        var drives = SmartCampusServer.tables.getOrDefault("placement_drives", List.of());
+        long open = drives.stream().filter(d -> "OPEN".equalsIgnoreCase(d.getOrDefault("status", "OPEN"))).count();
+        if ("STUDENT".equals(role)) {
+            long applied = SmartCampusServer.tables.getOrDefault("placement_applications", List.of()).stream()
+                    .filter(a -> username.equals(a.get("username"))).count();
+            return open + " active placement/internship drive(s) open in database; you have submitted " + applied + " application(s).";
+        }
+        long totalApps = SmartCampusServer.tables.getOrDefault("placement_applications", List.of()).size();
+        return open + " active placement/internship drive(s) open, with " + totalApps + " total student application(s).";
     }
 }

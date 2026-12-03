@@ -43,6 +43,9 @@ public final class CampusModules {
         if ("/api/hostel/outpass".equals(path)) { hostelOutpass(e); return true; }
         if ("/api/hostel/visitors".equals(path)) { hostelVisitors(e); return true; }
         if ("/api/hostel/wardens".equals(path)) { hostelWardens(e); return true; }
+        if ("/api/placements".equals(path)) { placements(e); return true; }
+        if ("/api/placements/apply".equals(path)) { placementApply(e); return true; }
+        if ("/api/placements/review".equals(path)) { placementReview(e); return true; }
         if ("/api/audit-logs".equals(path)) { auditLogs(e); return true; }
         return false;
     }
@@ -1939,6 +1942,145 @@ public final class CampusModules {
             return;
         }
         SmartCampusServer.send(e, 405, SmartCampusServer.obj(SmartCampusServer.m("error", "Use GET or POST")));
+    }
+
+    // =========================================================
+    // 11. PLACEMENTS & INTERNSHIPS
+    // =========================================================
+    private static void placements(HttpExchange e) throws Exception {
+        if (!SmartCampusServer.requireRoles(e, "STUDENT", "FACULTY", "ADMIN")) return;
+        Map<String, String> user = SmartCampusServer.session(e);
+        String role = user.get("role");
+        String method = e.getRequestMethod();
+        if ("GET".equalsIgnoreCase(method)) {
+            List<Map<String, String>> drives = new ArrayList<>(SmartCampusServer.tables.getOrDefault("placement_drives", List.of()));
+            List<Map<String, String>> apps = new ArrayList<>();
+            for (var a : SmartCampusServer.tables.getOrDefault("placement_applications", List.of())) {
+                if ("STUDENT".equals(role) && !user.get("username").equals(a.get("username"))) continue;
+                apps.add(a);
+            }
+            SmartCampusServer.send(e, 200, SmartCampusServer.obj2(
+                    "drives", SmartCampusServer.array(drives),
+                    "applications", SmartCampusServer.array(apps)
+            ));
+            return;
+        }
+        if ("POST".equalsIgnoreCase(method)) {
+            if (!SmartCampusServer.requireRoles(e, "ADMIN", "FACULTY")) return;
+            String body = SmartCampusServer.read(e);
+            String company = JsonUtil.val(body, "company").trim();
+            String title = JsonUtil.val(body, "title").trim();
+            String type = JsonUtil.val(body, "drive_type").isBlank() ? "FULL_TIME" : JsonUtil.val(body, "drive_type").trim().toUpperCase(Locale.ROOT);
+            String ctc = JsonUtil.val(body, "package_ctc").trim();
+            String minCgpa = JsonUtil.val(body, "min_cgpa").isBlank() ? "6.0" : JsonUtil.val(body, "min_cgpa").trim();
+            String location = JsonUtil.val(body, "location").trim();
+            String deadline = JsonUtil.val(body, "deadline").trim();
+            String desc = JsonUtil.val(body, "description").trim();
+            if (company.isBlank() || title.isBlank() || ctc.isBlank()) {
+                SmartCampusServer.send(e, 400, SmartCampusServer.obj(SmartCampusServer.m("error", "Company, role title, and package/stipend are required")));
+                return;
+            }
+            if (!deadline.isBlank()) {
+                try { LocalDate.parse(deadline); } catch (Exception invalid) {
+                    SmartCampusServer.send(e, 400, SmartCampusServer.obj(SmartCampusServer.m("error", "Deadline must use YYYY-MM-DD")));
+                    return;
+                }
+            }
+            synchronized (SmartCampusServer.LOCK) {
+                Map<String, String> d = SmartCampusServer.m(
+                        "company", company, "title", title, "drive_type", type,
+                        "package_ctc", ctc, "min_cgpa", minCgpa,
+                        "location", location.isBlank() ? "Campus / Remote" : location,
+                        "deadline", deadline.isBlank() ? LocalDate.now().plusDays(20).toString() : deadline,
+                        "description", desc, "status", "OPEN",
+                        "posted_by", user.get("username"),
+                        "created_at", LocalDateTime.now().toString(),
+                        "data_origin", "INSTITUTIONAL"
+                );
+                SmartCampusServer.add("placement_drives", d);
+                logAudit("PLACEMENT_POSTED", user.get("username"), d.get("id"), company + " - " + title);
+                SmartCampusServer.save();
+                SmartCampusServer.send(e, 201, SmartCampusServer.obj(SmartCampusServer.m("ok", "true", "id", d.get("id"))));
+            }
+            return;
+        }
+        SmartCampusServer.send(e, 405, SmartCampusServer.obj(SmartCampusServer.m("error", "Use GET or POST")));
+    }
+
+    private static void placementApply(HttpExchange e) throws Exception {
+        if (!"POST".equalsIgnoreCase(e.getRequestMethod())) {
+            SmartCampusServer.send(e, 405, SmartCampusServer.obj(SmartCampusServer.m("error", "Use POST")));
+            return;
+        }
+        if (!SmartCampusServer.requireRoles(e, "STUDENT")) return;
+        Map<String, String> user = SmartCampusServer.session(e);
+        String body = SmartCampusServer.read(e);
+        String driveId = JsonUtil.val(body, "drive_id").trim();
+        String resume = JsonUtil.val(body, "resume_link").trim();
+        String note = JsonUtil.val(body, "skills_note").trim();
+        Map<String, String> drive = SmartCampusServer.getById("placement_drives", driveId);
+        if (drive == null) {
+            SmartCampusServer.send(e, 404, SmartCampusServer.obj(SmartCampusServer.m("error", "Placement drive not found")));
+            return;
+        }
+        if (!"OPEN".equalsIgnoreCase(drive.getOrDefault("status", "OPEN"))) {
+            SmartCampusServer.send(e, 409, SmartCampusServer.obj(SmartCampusServer.m("error", "Applications for this drive are closed")));
+            return;
+        }
+        synchronized (SmartCampusServer.LOCK) {
+            for (var a : SmartCampusServer.tables.getOrDefault("placement_applications", List.of())) {
+                if (user.get("username").equals(a.get("username")) && driveId.equals(a.get("drive_id"))) {
+                    SmartCampusServer.send(e, 409, SmartCampusServer.obj(SmartCampusServer.m("error", "You have already applied to this placement drive")));
+                    return;
+                }
+            }
+            Map<String, String> stu = findStudent(user);
+            Map<String, String> app = SmartCampusServer.m(
+                    "drive_id", driveId,
+                    "company", drive.get("company"),
+                    "title", drive.get("title"),
+                    "username", user.get("username"),
+                    "student_name", user.get("name"),
+                    "register_number", stu == null ? "" : stu.getOrDefault("register_number", ""),
+                    "course", stu == null ? "" : stu.getOrDefault("course", ""),
+                    "resume_link", resume,
+                    "skills_note", note,
+                    "status", "APPLIED",
+                    "applied_at", LocalDateTime.now().toString()
+            );
+            SmartCampusServer.add("placement_applications", app);
+            SmartCampusServer.save();
+            SmartCampusServer.send(e, 201, SmartCampusServer.obj(SmartCampusServer.m("ok", "true", "id", app.get("id"))));
+        }
+    }
+
+    private static void placementReview(HttpExchange e) throws Exception {
+        if (!"POST".equalsIgnoreCase(e.getRequestMethod())) {
+            SmartCampusServer.send(e, 405, SmartCampusServer.obj(SmartCampusServer.m("error", "Use POST")));
+            return;
+        }
+        if (!SmartCampusServer.requireRoles(e, "ADMIN", "FACULTY")) return;
+        Map<String, String> user = SmartCampusServer.session(e);
+        String body = SmartCampusServer.read(e);
+        String id = JsonUtil.val(body, "id").trim();
+        String status = JsonUtil.val(body, "status").trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("SHORTLISTED", "SELECTED", "REJECTED", "APPLIED").contains(status)) {
+            SmartCampusServer.send(e, 400, SmartCampusServer.obj(SmartCampusServer.m("error", "Status must be SHORTLISTED, SELECTED, or REJECTED")));
+            return;
+        }
+        synchronized (SmartCampusServer.LOCK) {
+            Map<String, String> app = SmartCampusServer.getById("placement_applications", id);
+            if (app == null) {
+                SmartCampusServer.send(e, 404, SmartCampusServer.obj(SmartCampusServer.m("error", "Application not found")));
+                return;
+            }
+            app.put("status", status);
+            app.put("reviewed_by", user.get("username"));
+            app.put("reviewed_at", LocalDateTime.now().toString());
+            logAudit("PLACEMENT_REVIEWED", user.get("username"), id, status);
+            SmartCampusServer.save();
+            SmartCampusServer.send(e, 200, SmartCampusServer.obj(SmartCampusServer.m("ok", "true", "status", status)));
+        }
     }
 
     private static void auditLogs(HttpExchange e) throws Exception {
