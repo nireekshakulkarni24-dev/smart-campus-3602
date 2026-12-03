@@ -29,6 +29,7 @@ out/
 android/.gradle/
 android/build/
 android/app/build/
+.firebase/
 
 # Oversized binary (>100 MB GitHub limit; fetched in Dockerfile during Render build)
 backend/lib/opencv-4.9.0-0.jar

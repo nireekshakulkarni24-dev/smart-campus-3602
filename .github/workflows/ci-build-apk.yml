@@ -90,6 +90,9 @@ jobs:
             GRADLE_ARGS="$GRADLE_ARGS $SIGNING_ARGS -PRELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD -PRELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS -PRELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
           fi
           gradle assembleDebug assembleRelease bundleRelease $GRADLE_ARGS
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          fi
       - name: Upload APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
