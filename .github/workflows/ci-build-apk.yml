@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       prod_api_url:
-        description: 'Permanent HTTPS backend URL (e.g. https://smartcampus360-backend.onrender.com)'
+        description: 'Permanent HTTPS backend URL (e.g. https://smartcampus360-api.onrender.com)'
         required: false
-        default: 'https://smartcampus360-backend.onrender.com'
+        default: 'https://smartcampus360-api.onrender.com'
 
 jobs:
   backend-and-web-verify:
@@ -75,7 +75,7 @@ jobs:
           fi
       - name: Build Debug & Release APK + AAB
         env:
-          PROD_URL: ${{ github.event.inputs.prod_api_url || vars.PROD_API_URL || 'https://smartcampus360-backend.onrender.com' }}
+          PROD_URL: ${{ github.event.inputs.prod_api_url || vars.PROD_API_URL || 'https://smartcampus360-api.onrender.com' }}
           FB_API_KEY: ${{ secrets.FIREBASE_API_KEY || '' }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD || '' }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS || '' }}

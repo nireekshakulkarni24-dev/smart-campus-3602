@@ -1,6 +1,6 @@
 let ROLE = '', NAME = '', USERNAME = '', SESSION_TOKEN = '';
 const $ = id => document.getElementById(id);
-const DEFAULT_CLOUD_API = 'https://smartcampus360-backend.onrender.com';
+const DEFAULT_CLOUD_API = 'https://smartcampus360-api.onrender.com';
 const META_API_BASE = (window.SMARTCAMPUS_API_BASE || document.querySelector('meta[name="api-base"]')?.content || '').replace(/\/+$/, '');
 const API_BASE = META_API_BASE || ((location.hostname.endsWith('.web.app') || location.hostname.endsWith('.firebaseapp.com')) ? DEFAULT_CLOUD_API : '');
 function apiUrl(u) { return u.startsWith('http') ? u : (API_BASE + u); }

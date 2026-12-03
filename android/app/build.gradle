@@ -5,7 +5,7 @@ def configuredBackendUrl = (
         ?: project.findProperty('SMARTCAMPUS_BACKEND_URL')
         ?: System.getenv('PROD_API_URL')
         ?: System.getenv('SMARTCAMPUS_BACKEND_URL')
-        ?: 'https://smartcampus360-backend.onrender.com'
+        ?: 'https://smartcampus360-api.onrender.com'
 ).toString().trim()
 
 def configuredFirebaseKey = (

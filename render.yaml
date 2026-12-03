@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: smartcampus360-backend
+    name: smartcampus360-api
     runtime: docker
     plan: free
     branch: main
