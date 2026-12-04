@@ -142,10 +142,24 @@ public class SmartCampusServer {
  static String rid(String name){for(var r:tables.getOrDefault("resources",List.of()))if(name.equals(r.get("name")))return r.get("id");return "";}
  static Map<String,String> m(String...x){Map<String,String> r=new LinkedHashMap<>();for(int i=0;i<x.length;i+=2)r.put(x[i],x[i+1]);return r;}
  static void add(String t,Map<String,String> r){r.putIfAbsent("id",UUID.randomUUID().toString());tables.computeIfAbsent(t,k->new ArrayList<>()).add(r);}
- static void handle(HttpExchange e)throws IOException{
-  e.getResponseHeaders().set("Access-Control-Allow-Origin","*");
+ static void applyCors(HttpExchange e){
+  String origin=e.getRequestHeaders().getFirst("Origin");
+  Set<String> allowed=new HashSet<>(Set.of(
+   "https://smartcampus-360-nk24.web.app",
+   "https://smartcampus-360-nk24.firebaseapp.com",
+   "https://smartcampus360-api.onrender.com"
+  ));
+  String extra=System.getenv("ALLOWED_ORIGINS");
+  if(extra!=null&&!extra.isBlank())for(String o:extra.split(","))if(!o.isBlank())allowed.add(o.trim());
+  if(origin!=null&&(allowed.contains(origin)||origin.startsWith("http://localhost:")||origin.startsWith("http://127.0.0.1:"))){
+   e.getResponseHeaders().set("Access-Control-Allow-Origin",origin);
+   e.getResponseHeaders().set("Vary","Origin");
+  }
   e.getResponseHeaders().set("Access-Control-Allow-Headers","Content-Type, Authorization");
   e.getResponseHeaders().set("Access-Control-Allow-Methods","GET, POST, PUT, DELETE, OPTIONS");
+ }
+ static void handle(HttpExchange e)throws IOException{
+  applyCors(e);
   if("OPTIONS".equalsIgnoreCase(e.getRequestMethod())){e.sendResponseHeaders(204,-1);e.close();return;}
   try{
    String p=e.getRequestURI().getPath();
@@ -158,7 +172,7 @@ public class SmartCampusServer {
    if(p.startsWith("/api/gate/")){gateApi(e,p);return;}
    if("/api/technical-events".equals(p)){technicalEvents(e);return;}
    if("/api/sports/registrations".equals(p)){sportsRegistrations(e);return;}
-   if(p.startsWith("/api/")&&!Set.of("/api/health","/api/login","/api/register","/api/password-reset","/api/forgot-password","/api/auth/firebase","/api/logout").contains(p)&&!legacyApiAccess(e,p))return;
+   if(p.startsWith("/api/")&&!Set.of("/api/health","/api/login","/api/register","/api/password-reset","/api/forgot-password","/api/auth/firebase","/api/logout","/api/fees/webhook").contains(p)&&!legacyApiAccess(e,p))return;
    switch(p){
     case "/api/health"->send(e,200,obj(m("ok","true","service","Smart Campus 360 API","version","2.0","firebase_configured",String.valueOf(firebaseApiKey()!=null),"persistent_cloud_db",String.valueOf(CloudSyncStore.isConfigured()))));
     case "/api/login"->login(e);
@@ -528,6 +542,9 @@ public class SmartCampusServer {
   send(e,200,array(out));
  }
  static void feeDirectPay(HttpExchange e,String body,Map<String,String>user)throws Exception{
+  if(testGatewayConfigured()){
+   send(e,403,obj(m("error","Direct test bypass is disabled when Razorpay gateway is active. Complete verified Razorpay checkout instead.")));return;
+  }
   String type=val(body,"type").toUpperCase(Locale.ROOT);
   if(!Set.of("COLLEGE","HOSTEL").contains(type))type="HOSTEL_STUDENT".equals(user.get("role"))?"HOSTEL":"COLLEGE";
   if(("COLLEGE".equals(type)&&!Set.of("STUDENT","ADMIN").contains(user.get("role")))||("HOSTEL".equals(type)&&!Set.of("HOSTEL_STUDENT","HOSTEL_ADMIN","ADMIN").contains(user.get("role")))){
@@ -759,7 +776,8 @@ public class SmartCampusServer {
  static void hostelAddRule(HttpExchange e,String body)throws Exception{String text=val(body,"text");if(text.isBlank()){send(e,400,obj(m("error","Rule text is required")));return;}synchronized(LOCK){add("hostel_rules",m("text",text));save();send(e,201,obj(m("ok","true")));}}
  static void hostelSaveContact(HttpExchange e,String body)throws Exception{String name=val(body,"name"),phone=val(body,"phone"),description=val(body,"description");if(name.isBlank()||!phone.matches("[+0-9 ()-]{7,20}")){send(e,400,obj(m("error","Contact name and a valid phone number are required")));return;}synchronized(LOCK){Map<String,String>contact=null;for(var row:tables.getOrDefault("hostel_contacts",List.of()))if(name.equalsIgnoreCase(row.get("name")))contact=row;if(contact==null){contact=m("name",name);add("hostel_contacts",contact);}contact.put("phone",phone);contact.put("description",description);save();send(e,200,obj(m("ok","true")));}}
  static void feeApi(HttpExchange e,String path)throws Exception{
-  Map<String,String>user=session(e);if(user==null){requireRoles(e,"STUDENT","HOSTEL_STUDENT","ADMIN","HOSTEL_ADMIN","HOSTEL_WARDEN");return;}
+  Map<String,String>user=session(e);if(user==null){if("/api/fees/webhook".equals(path)){feeWebhook(e,read(e));return;}requireRoles(e,"STUDENT","HOSTEL_STUDENT","ADMIN","HOSTEL_ADMIN","HOSTEL_WARDEN");return;}
+  if("/api/fees/webhook".equals(path)){feeWebhook(e,read(e));return;}
   String role=user.get("role"),method=e.getRequestMethod(),body=read(e),type=param(e,"type").toUpperCase(Locale.ROOT);
   switch(path){
    case "/api/fees/summary"->{if(!Set.of("COLLEGE","HOSTEL").contains(type)){send(e,400,obj(m("error","type must be COLLEGE or HOSTEL")));return;}if("COLLEGE".equals(type)&&!requireRoles(e,"STUDENT","ADMIN"))return;if("HOSTEL".equals(type)&&!requireRoles(e,"HOSTEL_STUDENT","HOSTEL_WARDEN","HOSTEL_ADMIN","ADMIN"))return;Map<String,String>subject=user;String requested=param(e,"username");if(!requested.isBlank()&&Set.of("ADMIN","HOSTEL_ADMIN","HOSTEL_WARDEN").contains(user.get("role"))){if("HOSTEL_WARDEN".equals(user.get("role"))&&!"HOSTEL".equals(type)){send(e,403,obj(m("error","Wardens may view hostel fees only")));return;}for(var account:tables.getOrDefault("users",List.of()))if(requested.equals(account.get("username")))subject=m("username",account.get("username"),"name",account.get("name"),"role",account.get("role"));}send(e,200,feeSummaryJson(type,subject));}
@@ -829,6 +847,18 @@ public class SmartCampusServer {
   }
  }
  static String paymentSignature(String message,String secret)throws Exception{javax.crypto.Mac mac=javax.crypto.Mac.getInstance("HmacSHA256");mac.init(new javax.crypto.spec.SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));byte[] digest=mac.doFinal(message.getBytes(StandardCharsets.UTF_8));StringBuilder result=new StringBuilder();for(byte b:digest)result.append(String.format(Locale.ROOT,"%02x",b));return result.toString();}
+ static void feeWebhook(HttpExchange e,String rawBody)throws Exception{
+  if(!"POST".equalsIgnoreCase(e.getRequestMethod())){send(e,405,obj(m("error","Use POST")));return;}
+  String secret=System.getenv("RAZORPAY_WEBHOOK_SECRET");
+  if(secret==null||secret.isBlank()){send(e,503,obj(m("error","Razorpay webhook secret is not configured. Set RAZORPAY_WEBHOOK_SECRET.")));return;}
+  String sig=e.getRequestHeaders().getFirst("X-Razorpay-Signature");
+  if(sig==null||sig.isBlank()){send(e,401,obj(m("error","Missing X-Razorpay-Signature header")));return;}
+  String expected=paymentSignature(rawBody,secret.trim());
+  if(!java.security.MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII),sig.trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII))){
+   send(e,401,obj(m("error","Invalid Razorpay webhook signature")));return;
+  }
+  send(e,200,obj(m("ok","true","verified","true")));
+ }
  static void feeVerifyPayment(HttpExchange e,String body,Map<String,String>user)throws Exception{
   String orderId=val(body,"razorpay_order_id"),paymentId=val(body,"razorpay_payment_id"),signature=val(body,"razorpay_signature");if(orderId.isBlank()||paymentId.isBlank()||signature.isBlank()){send(e,400,obj(m("error","Order, payment and signature fields are required")));return;}Map<String,String>config=razorpayConfig();if(config==null){send(e,503,obj(m("error","Razorpay test credentials are not configured")));return;}
   synchronized(LOCK){Map<String,String>transaction=null;for(var item:tables.getOrDefault("fee_transactions",List.of()))if(orderId.equals(item.get("order_id"))&&user.get("username").equals(item.get("username")))transaction=item;if(transaction==null){send(e,404,obj(m("error","Payment order not found for this account")));return;}String expected=paymentSignature(orderId+"|"+paymentId,config.get("key_secret"));if(!java.security.MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII),signature.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII))){send(e,400,obj(m("error","Payment signature verification failed")));return;}if("PAID".equals(transaction.get("status"))){if(paymentId.equals(transaction.get("payment_id")))send(e,200,obj(m("ok","true","message","Payment was already verified","transaction_id",transaction.get("id"))));else send(e,409,obj(m("error","This order has already been processed")));return;}for(var existing:tables.getOrDefault("fee_transactions",List.of()))if(paymentId.equals(existing.get("payment_id"))&&!existing.get("id").equals(transaction.get("id"))){send(e,409,obj(m("error","Payment was already recorded")));return;}
