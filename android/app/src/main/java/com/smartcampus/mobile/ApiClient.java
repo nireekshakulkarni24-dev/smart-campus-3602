@@ -2,6 +2,8 @@ package com.smartcampus.mobile;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.os.Handler;
 import android.os.Looper;
 import org.json.JSONObject;
@@ -211,11 +213,22 @@ public class ApiClient {
         });
     }
 
-    public void refreshSession(Callback callback) {
-        post("/api/auth/refresh", "{}", callback);
+    public boolean isNetworkAvailable() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            NetworkInfo active = cm.getActiveNetworkInfo();
+            return active != null && active.isConnected();
+        } catch (Exception ignored) {
+            return true;
+        }
     }
 
-    public void testConnection(Callback callback) {
+    public void checkBackendHealth(Callback callback) {
+        if (!isNetworkAvailable()) {
+            mainHandler.post(() -> callback.onError("No internet connection. Please enable Wi-Fi or mobile data and tap Retry."));
+            return;
+        }
         executor.execute(() -> {
             String baseUrl = getServerUrl();
             HttpURLConnection conn = null;
@@ -223,20 +236,101 @@ public class ApiClient {
                 URL url = new URL(baseUrl + "/api/health");
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
-                conn.setConnectTimeout(6000);
-                conn.setReadTimeout(8000);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(22000);
                 int code = conn.getResponseCode();
                 if (code >= 200 && code < 300) {
-                    mainHandler.post(() -> callback.onSuccess("Connected to Smart Campus Cloud"));
+                    InputStream is = conn.getInputStream();
+                    StringBuilder sb = new StringBuilder();
+                    if (is != null) {
+                        try (BufferedReader r = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                            String line;
+                            while ((line = r.readLine()) != null) sb.append(line);
+                        }
+                    }
+                    final String body = sb.toString();
+                    mainHandler.post(() -> callback.onSuccess(body));
                 } else {
-                    mainHandler.post(() -> callback.onError("Server returned status " + code));
+                    mainHandler.post(() -> callback.onError("Smart Campus Cloud returned status " + code + ". Tap Retry in a moment."));
                 }
             } catch (Exception e) {
-                mainHandler.post(() -> callback.onError("Cannot reach Smart Campus service"));
+                mainHandler.post(() -> callback.onError("Unable to reach Smart Campus Cloud. Check your internet connection and tap Retry."));
             } finally {
                 if (conn != null) conn.disconnect();
             }
         });
+    }
+
+    public void refreshSession(Callback callback) {
+        executor.execute(() -> {
+            try {
+                String body = sendSync("POST", "/api/auth/refresh", "{}");
+                JSONObject res = new JSONObject(body);
+                setSession(
+                    getToken(),
+                    res.optString("username", getSavedUsername()),
+                    getSavedEmail(),
+                    res.optString("name", getSavedName()),
+                    res.optString("role", getSavedRole()),
+                    ""
+                );
+                mainHandler.post(() -> callback.onSuccess(body));
+            } catch (Exception firstErr) {
+                String fbRefresh = prefs.getString(KEY_REFRESH_TOKEN, "");
+                if (firebaseAuth.isConfigured() && !fbRefresh.isEmpty()) {
+                    try {
+                        FirebaseAuthService.AuthResult fb = firebaseAuth.refreshIdToken(fbRefresh);
+                        JSONObject ex = new JSONObject();
+                        ex.put("idToken", fb.idToken);
+                        String exchangeRes = sendSync("POST", "/api/auth/firebase", ex.toString());
+                        JSONObject res = new JSONObject(exchangeRes);
+                        setSession(
+                            res.getString("token"),
+                            res.optString("username", getSavedUsername()),
+                            res.optString("email", getSavedEmail()),
+                            res.optString("name", getSavedName()),
+                            res.optString("role", getSavedRole()),
+                            fb.refreshToken
+                        );
+                        mainHandler.post(() -> callback.onSuccess(exchangeRes));
+                        return;
+                    } catch (Exception ignored) {}
+                }
+                final String msg = firstErr.getMessage() != null ? firstErr.getMessage() : "Session expired";
+                mainHandler.post(() -> callback.onError(msg));
+            }
+        });
+    }
+
+    public void logout(Runnable onDone) {
+        final String tok = getToken();
+        clearSession();
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                if (tok != null && !tok.isEmpty()) {
+                    URL url = new URL(getServerUrl() + "/api/logout");
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setConnectTimeout(4000);
+                    conn.setReadTimeout(4000);
+                    conn.setRequestProperty("Authorization", "Bearer " + tok);
+                    conn.setDoOutput(true);
+                    try (OutputStream os = conn.getOutputStream()) {
+                        os.write("{}".getBytes(StandardCharsets.UTF_8));
+                    }
+                    conn.getResponseCode();
+                }
+            } catch (Exception ignored) {}
+            finally {
+                if (conn != null) conn.disconnect();
+                if (onDone != null) mainHandler.post(onDone);
+            }
+        });
+    }
+
+    public void testConnection(Callback callback) {
+        checkBackendHealth(callback);
     }
 
     private String sendSync(String method, String path, String jsonBody) throws Exception {
@@ -246,8 +340,8 @@ public class ApiClient {
             URL url = new URL(baseUrl + path);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod(method);
-            conn.setConnectTimeout(10000);
-            conn.setReadTimeout(15000);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(20000);
             conn.setRequestProperty("Accept", "application/json");
             String token = getToken();
             if (token != null && !token.isEmpty()) {
@@ -292,8 +386,8 @@ public class ApiClient {
                 URL url = new URL(baseUrl + path);
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod(method);
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(15000);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(20000);
                 conn.setRequestProperty("Accept", "application/json");
 
                 String token = getToken();

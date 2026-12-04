@@ -184,12 +184,19 @@ public final class MobileModules {
         EditText skillsF = UIHelper.createInputField(act, "Skills", false);
         EditText lnF = UIHelper.createInputField(act, "LinkedIn URL", false);
         EditText ghF = UIHelper.createInputField(act, "GitHub URL", false);
+        boolean isFac = "FACULTY".equals(api.getSavedRole());
+        EditText cabinF = UIHelper.createInputField(act, "Cabin / Office Room", false);
+        EditText availF = UIHelper.createInputField(act, "Availability (e.g. Mon-Fri 10:00-16:00)", false);
 
         UIHelper.addLabeledInput(act, body, "Full Name", nameF);
         UIHelper.addLabeledInput(act, body, "Email", emailF);
         UIHelper.addLabeledInput(act, body, "Phone", phoneF);
         UIHelper.addLabeledInput(act, body, "Department", deptF);
         UIHelper.addLabeledInput(act, body, "Semester", semF);
+        if (isFac) {
+            UIHelper.addLabeledInput(act, body, "Office / Cabin", cabinF);
+            UIHelper.addLabeledInput(act, body, "Availability", availF);
+        }
         UIHelper.addLabeledInput(act, body, "Address", addrF);
         UIHelper.addLabeledInput(act, body, "City", cityF);
         UIHelper.addLabeledInput(act, body, "PIN Code", pinF);
@@ -214,6 +221,10 @@ public final class MobileModules {
                     skillsF.setText(p.optString("skills", ""));
                     lnF.setText(p.optString("linkedin", ""));
                     ghF.setText(p.optString("github", ""));
+                    if (isFac) {
+                        cabinF.setText(p.optString("cabin", ""));
+                        availF.setText(p.optString("availability", ""));
+                    }
                 } catch (Exception ignored) {}
             }
             @Override public void onError(String err) {
@@ -238,6 +249,10 @@ public final class MobileModules {
                 req.put("skills", skillsF.getText().toString().trim());
                 req.put("linkedin", lnF.getText().toString().trim());
                 req.put("github", ghF.getText().toString().trim());
+                if (isFac) {
+                    req.put("cabin", cabinF.getText().toString().trim());
+                    req.put("availability", availF.getText().toString().trim());
+                }
                 api.post("/api/profile/update", req.toString(), new ApiClient.Callback() {
                     @Override public void onSuccess(String res) {
                         dialog.dismiss();
@@ -666,63 +681,9 @@ public final class MobileModules {
     }
 
     public static void renderCampusMap(Activity act, ApiClient api, LinearLayout container) {
-        LinearLayout routeCard = UIHelper.createCard(act);
-        routeCard.addView(UIHelper.createTitle(act, "Campus Navigation & Locations", 16));
-        EditText fromF = UIHelper.createInputField(act, "Start code (e.g. gate)", false);
-        fromF.setText("gate");
-        EditText toF = UIHelper.createInputField(act, "Destination code (e.g. a-1, library, health)", false);
-        toF.setText("library");
-        CheckBox accCb = new CheckBox(act);
-        accCb.setText("Accessible / Lift-only route");
-        TextView routeOut = UIHelper.createSubtitle(act, "Tap Get Directions to compute shortest campus path.", 12);
-        Button go = UIHelper.createPrimaryButton(act, "Get Directions", MuiTheme.Palette.BLUE_MAIN);
-        go.setOnClickListener(v -> {
-            try {
-                String q = "/api/navigation/route?from=" + URLEncoder.encode(fromF.getText().toString().trim(), "UTF-8")
-                        + "&to=" + URLEncoder.encode(toF.getText().toString().trim(), "UTF-8")
-                        + "&accessible=" + accCb.isChecked();
-                api.get(q, new ApiClient.Callback() {
-                    @Override public void onSuccess(String res) {
-                        try {
-                            JSONObject j = new JSONObject(res);
-                            JSONArray steps = j.optJSONArray("steps");
-                            StringBuilder sb = new StringBuilder("Distance: " + j.optLong("distance_metres") + " m\n");
-                            if (steps != null) {
-                                for (int i = 0; i < steps.length(); i++) {
-                                    JSONObject s = steps.getJSONObject(i);
-                                    sb.append(i + 1).append(". ").append(s.optString("name")).append(" (").append(s.optString("building")).append(")\n");
-                                }
-                            }
-                            routeOut.setText(sb.toString());
-                        } catch (Exception ignored) {}
-                    }
-                    @Override public void onError(String err) { routeOut.setText("Route error: " + err); }
-                });
-            } catch (Exception ignored) {}
-        });
-        UIHelper.addLabeledInput(act, routeCard, "From", fromF);
-        UIHelper.addLabeledInput(act, routeCard, "To", toF);
-        routeCard.addView(accCb);
-        routeCard.addView(go);
-        routeCard.addView(routeOut);
-        container.addView(routeCard);
-
-        api.get("/api/navigation/locations", new ApiClient.Callback() {
-            @Override public void onSuccess(String res) {
-                try {
-                    JSONArray arr = new JSONArray(res);
-                    for (int i = 0; i < arr.length(); i++) {
-                        JSONObject l = arr.getJSONObject(i);
-                        LinearLayout card = UIHelper.createCard(act);
-                        card.addView(UIHelper.createBadge(act, l.optString("type", "FACILITY") + " · " + l.optString("code", ""), UIHelper.BadgeTone.BLUE));
-                        card.addView(UIHelper.createTitle(act, l.optString("name", ""), 14));
-                        card.addView(UIHelper.createSubtitle(act, l.optString("building", "") + " Floor " + l.optString("floor", "") + " · " + l.optString("description", ""), 12));
-                        card.setOnClickListener(v -> toF.setText(l.optString("code", "")));
-                        container.addView(card);
-                    }
-                } catch (Exception ignored) {}
-            }
-            @Override public void onError(String err) {}
+        CampusNavigationScreen.render(act, api, container, api.getSavedRole(), "", () -> {
+            container.removeAllViews();
+            renderCampusMap(act, api, container);
         });
     }
 
@@ -819,6 +780,24 @@ public final class MobileModules {
                             LinearLayout card = UIHelper.createCard(act);
                             card.addView(UIHelper.createTitle(act, a.optString("company", "") + " — " + a.optString("title", ""), 14));
                             card.addView(UIHelper.createSubtitle(act, a.optString("student_name", a.optString("username", "")) + " · Status: " + a.optString("status", "APPLIED"), 12));
+                            if ("ADMIN".equals(role) || "FACULTY".equals(role)) {
+                                LinearLayout rRow = new LinearLayout(act);
+                                rRow.setOrientation(LinearLayout.HORIZONTAL);
+                                rRow.setPadding(0, UIHelper.dp(act, 8), 0, 0);
+                                String appId = a.optString("id", "");
+                                Button shBtn = UIHelper.createTonalButton(act, "Shortlist", MuiTheme.skySoft(act), MuiTheme.accentText(act));
+                                shBtn.setTextSize(11);
+                                shBtn.setOnClickListener(v -> reviewPlacement(act, api, appId, "SHORTLISTED", reloader));
+                                rRow.addView(shBtn);
+                                Button selBtn = UIHelper.createPrimaryButton(act, "Select", MuiTheme.Palette.SUCCESS);
+                                selBtn.setTextSize(11);
+                                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                                slp.setMargins(UIHelper.dp(act, 8), 0, 0, 0);
+                                selBtn.setLayoutParams(slp);
+                                selBtn.setOnClickListener(v -> reviewPlacement(act, api, appId, "SELECTED", reloader));
+                                rRow.addView(selBtn);
+                                card.addView(rRow);
+                            }
                             container.addView(card);
                         }
                     }
@@ -828,5 +807,17 @@ public final class MobileModules {
                 Toast.makeText(act, err, Toast.LENGTH_SHORT).show();
             }
         });
+    }
+
+    private static void reviewPlacement(Activity act, ApiClient api, String id, String status, Runnable reloader) {
+        try {
+            JSONObject req = new JSONObject();
+            req.put("id", id);
+            req.put("status", status);
+            api.post("/api/placements/review", req.toString(), new ApiClient.Callback() {
+                @Override public void onSuccess(String r) { Toast.makeText(act, "Updated to " + status, Toast.LENGTH_SHORT).show(); if (reloader != null) reloader.run(); }
+                @Override public void onError(String err) { Toast.makeText(act, err, Toast.LENGTH_LONG).show(); }
+            });
+        } catch (Exception ignored) {}
     }
 }

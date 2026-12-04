@@ -31,6 +31,10 @@ public final class CampusModules {
         if ("/api/health-desk/records".equals(path)) { healthRecords(e); return true; }
         if ("/api/navigation/locations".equals(path)) { mapLocations(e); return true; }
         if ("/api/navigation/paths".equals(path)) { mapPaths(e); return true; }
+        if ("/api/navigation/emergency".equals(path)) { navEmergency(e); return true; }
+        if ("/api/admin/users".equals(path)) { adminUsers(e); return true; }
+        if ("/api/admin/analytics".equals(path)) { adminAnalytics(e); return true; }
+        if ("/api/admin/settings".equals(path)) { adminSettings(e); return true; }
         if ("/api/return".equals(path)) { returnBook(e); return true; }
         if ("/api/maintenance/complete".equals(path)) { completeMaintenance(e); return true; }
         if ("/api/lostfound/resolve".equals(path)) { resolveLostFound(e); return true; }
@@ -1302,6 +1306,14 @@ public final class CampusModules {
                 loc.put("y", JsonUtil.val(body, "y").isBlank() ? "50" : JsonUtil.val(body, "y"));
                 loc.put("qr", qr.isBlank() ? "QR-" + loc.get("code").toUpperCase(Locale.ROOT) : qr);
                 loc.put("description", desc);
+                String acc = JsonUtil.val(body, "accessible").trim();
+                loc.put("accessible", acc.isBlank() ? "true" : String.valueOf(!"false".equalsIgnoreCase(acc)));
+                String emTag = JsonUtil.val(body, "emergency_tag").trim().toUpperCase(Locale.ROOT);
+                if (!emTag.isBlank()) loc.put("emergency_tag", emTag);
+                String lat = JsonUtil.val(body, "latitude").trim();
+                String lng = JsonUtil.val(body, "longitude").trim();
+                if (!lat.isBlank()) loc.put("latitude", lat);
+                if (!lng.isBlank()) loc.put("longitude", lng);
                 loc.put("data_origin", "INSTITUTIONAL");
                 SmartCampusServer.CAMPUS_GRAPH.reload(
                         SmartCampusServer.tables.getOrDefault("campus_locations", List.of()),
@@ -1712,8 +1724,35 @@ public final class CampusModules {
             SmartCampusServer.send(e, 200, SmartCampusServer.array(out));
             return;
         }
+        if ("PUT".equalsIgnoreCase(method)) {
+            if (!SmartCampusServer.requireRoles(e, "FACULTY", "ADMIN")) return;
+            String body = SmartCampusServer.read(e);
+            String id = JsonUtil.val(body, "id").trim();
+            String status = JsonUtil.val(body, "status").trim().toUpperCase(Locale.ROOT);
+            String grade = JsonUtil.val(body, "grade").trim();
+            String feedback = JsonUtil.val(body, "feedback").trim();
+            if (id.isBlank() || !Set.of("SUBMITTED", "GRADED", "NEEDS_REVISION").contains(status)) {
+                SmartCampusServer.send(e, 400, SmartCampusServer.obj(SmartCampusServer.m("error", "Provide submission id and valid status (GRADED or NEEDS_REVISION)")));
+                return;
+            }
+            synchronized (SmartCampusServer.LOCK) {
+                Map<String, String> sub = SmartCampusServer.getById("assignment_submissions", id);
+                if (sub == null) {
+                    SmartCampusServer.send(e, 404, SmartCampusServer.obj(SmartCampusServer.m("error", "Submission not found")));
+                    return;
+                }
+                sub.put("status", status);
+                if (!grade.isBlank()) sub.put("grade", grade);
+                if (!feedback.isBlank()) sub.put("feedback", feedback);
+                sub.put("reviewed_by", user.get("name"));
+                sub.put("reviewed_at", LocalDateTime.now().toString());
+                SmartCampusServer.save();
+                SmartCampusServer.send(e, 200, SmartCampusServer.obj(SmartCampusServer.m("ok", "true")));
+            }
+            return;
+        }
         if (!"POST".equalsIgnoreCase(method)) {
-            SmartCampusServer.send(e, 405, SmartCampusServer.obj(SmartCampusServer.m("error", "Use GET or POST")));
+            SmartCampusServer.send(e, 405, SmartCampusServer.obj(SmartCampusServer.m("error", "Use GET, POST or PUT")));
             return;
         }
         if (!SmartCampusServer.requireRoles(e, "STUDENT")) return;
@@ -1780,7 +1819,23 @@ public final class CampusModules {
             }
             return;
         }
-        SmartCampusServer.send(e, 405, SmartCampusServer.obj(SmartCampusServer.m("error", "Use GET or POST")));
+        if ("DELETE".equalsIgnoreCase(method)) {
+            String id = SmartCampusServer.param(e, "id");
+            if (id.isBlank()) id = JsonUtil.val(SmartCampusServer.read(e), "id").trim();
+            final String targetId = id;
+            synchronized (SmartCampusServer.LOCK) {
+                boolean removed = SmartCampusServer.tables.getOrDefault("announcements", new ArrayList<>()).removeIf(a ->
+                        targetId.equals(a.get("id")) && ("ADMIN".equals(user.get("role")) || user.get("name").equalsIgnoreCase(a.get("published_by"))));
+                if (!removed) {
+                    SmartCampusServer.send(e, 404, SmartCampusServer.obj(SmartCampusServer.m("error", "Announcement not found or not permitted")));
+                    return;
+                }
+                SmartCampusServer.save();
+                SmartCampusServer.send(e, 200, SmartCampusServer.obj(SmartCampusServer.m("ok", "true")));
+            }
+            return;
+        }
+        SmartCampusServer.send(e, 405, SmartCampusServer.obj(SmartCampusServer.m("error", "Use GET, POST or DELETE")));
     }
 
     private static void hostelOutpass(HttpExchange e) throws Exception {
@@ -2088,6 +2143,189 @@ public final class CampusModules {
         List<Map<String, String>> out = new ArrayList<>(SmartCampusServer.tables.getOrDefault("audit_logs", List.of()));
         out.sort((a, b) -> b.getOrDefault("created_at", "").compareTo(a.getOrDefault("created_at", "")));
         SmartCampusServer.send(e, 200, SmartCampusServer.array(out));
+    }
+
+    // =========================================================
+    // 12. NAVIGATION EMERGENCY SHORTCUTS & ADMIN GOVERNANCE
+    // =========================================================
+    private static void navEmergency(HttpExchange e) throws Exception {
+        if (SmartCampusServer.session(e) == null) {
+            SmartCampusServer.send(e, 401, SmartCampusServer.obj(SmartCampusServer.m("error", "Sign in required")));
+            return;
+        }
+        SmartCampusServer.send(e, 200, SmartCampusServer.array(SmartCampusServer.CAMPUS_GRAPH.emergencyShortcuts()));
+    }
+
+    private static void adminUsers(HttpExchange e) throws Exception {
+        if (!SmartCampusServer.requireRoles(e, "ADMIN")) return;
+        Map<String, String> actor = SmartCampusServer.session(e);
+        String method = e.getRequestMethod();
+        if ("GET".equalsIgnoreCase(method)) {
+            List<Map<String, String>> out = new ArrayList<>();
+            for (var u : SmartCampusServer.tables.getOrDefault("users", List.of())) {
+                out.add(SmartCampusServer.m(
+                        "id", u.getOrDefault("id", ""),
+                        "username", u.getOrDefault("username", ""),
+                        "name", u.getOrDefault("name", ""),
+                        "email", u.getOrDefault("email", ""),
+                        "role", u.getOrDefault("role", "STUDENT"),
+                        "active", u.getOrDefault("active", "true"),
+                        "created_at", u.getOrDefault("created_at", "")
+                ));
+            }
+            SmartCampusServer.send(e, 200, SmartCampusServer.array(out));
+            return;
+        }
+        String body = SmartCampusServer.read(e);
+        Set<String> validRoles = Set.of("STUDENT", "FACULTY", "ADMIN", "HOSTEL_STUDENT", "HOSTEL_WARDEN", "HOSTEL_ADMIN", "EXAM_CONTROLLER", "HEALTH_DESK", "LIBRARY", "SECURITY");
+        if ("POST".equalsIgnoreCase(method)) {
+            String username = JsonUtil.val(body, "username").trim();
+            String password = JsonUtil.val(body, "password");
+            String name = JsonUtil.val(body, "name").trim();
+            String email = JsonUtil.val(body, "email").trim().toLowerCase(Locale.ROOT);
+            String role = JsonUtil.val(body, "role").trim().toUpperCase(Locale.ROOT);
+            if (username.length() < 3 || name.isBlank() || password.length() < 6 || !validRoles.contains(role)) {
+                SmartCampusServer.send(e, 400, SmartCampusServer.obj(SmartCampusServer.m("error", "Valid username (3+), name, password (6+), and role are required")));
+                return;
+            }
+            synchronized (SmartCampusServer.LOCK) {
+                if (SmartCampusServer.findUserByIdentifier(username) != null || (!email.isBlank() && SmartCampusServer.findUserByIdentifier(email) != null)) {
+                    SmartCampusServer.send(e, 409, SmartCampusServer.obj(SmartCampusServer.m("error", "Username or email already exists")));
+                    return;
+                }
+                Map<String, String> u = SmartCampusServer.m(
+                        "username", username,
+                        "password", SmartCampusServer.hashPassword(password),
+                        "role", role,
+                        "name", name,
+                        "email", email,
+                        "active", "true",
+                        "created_at", LocalDateTime.now().toString()
+                );
+                SmartCampusServer.add("users", u);
+                SmartCampusServer.ensureRoleProfile(u, JsonUtil.val(body, "course").trim(), JsonUtil.val(body, "department").trim());
+                CampusDataSeeder.ensureAll();
+                logAudit("ADMIN_USER_CREATED", actor.get("username"), username, role + " · " + name);
+                SmartCampusServer.save();
+                SmartCampusServer.send(e, 201, SmartCampusServer.obj(SmartCampusServer.m("ok", "true", "id", u.get("id"))));
+            }
+            return;
+        }
+        if ("PUT".equalsIgnoreCase(method)) {
+            String username = JsonUtil.val(body, "username").trim();
+            String id = JsonUtil.val(body, "id").trim();
+            String newRole = JsonUtil.val(body, "role").trim().toUpperCase(Locale.ROOT);
+            String active = JsonUtil.val(body, "active").trim().toLowerCase(Locale.ROOT);
+            synchronized (SmartCampusServer.LOCK) {
+                Map<String, String> target = null;
+                for (var u : SmartCampusServer.tables.getOrDefault("users", List.of())) {
+                    if ((!id.isBlank() && id.equals(u.get("id"))) || (!username.isBlank() && username.equalsIgnoreCase(u.get("username")))) {
+                        target = u;
+                        break;
+                    }
+                }
+                if (target == null) {
+                    SmartCampusServer.send(e, 404, SmartCampusServer.obj(SmartCampusServer.m("error", "User account not found")));
+                    return;
+                }
+                if (actor.get("username").equalsIgnoreCase(target.get("username")) && ("false".equals(active) || (!newRole.isBlank() && !"ADMIN".equals(newRole)))) {
+                    SmartCampusServer.send(e, 400, SmartCampusServer.obj(SmartCampusServer.m("error", "Cannot disable or demote your own active admin account")));
+                    return;
+                }
+                if (!newRole.isBlank()) {
+                    if (!validRoles.contains(newRole)) {
+                        SmartCampusServer.send(e, 400, SmartCampusServer.obj(SmartCampusServer.m("error", "Invalid role")));
+                        return;
+                    }
+                    target.put("role", newRole);
+                }
+                if (!active.isBlank()) {
+                    target.put("active", "false".equals(active) ? "false" : "true");
+                }
+                logAudit("ADMIN_USER_UPDATED", actor.get("username"), target.get("username"), "role=" + target.get("role") + ", active=" + target.get("active"));
+                SmartCampusServer.save();
+                SmartCampusServer.send(e, 200, SmartCampusServer.obj(SmartCampusServer.m("ok", "true")));
+            }
+            return;
+        }
+        SmartCampusServer.send(e, 405, SmartCampusServer.obj(SmartCampusServer.m("error", "Use GET, POST or PUT")));
+    }
+
+    private static void adminAnalytics(HttpExchange e) throws Exception {
+        if (!SmartCampusServer.requireRoles(e, "ADMIN")) return;
+        int totalAtt = SmartCampusServer.tables.getOrDefault("attendance", List.of()).size();
+        long presentAtt = SmartCampusServer.tables.getOrDefault("attendance", List.of()).stream()
+                .filter(r -> "Present".equalsIgnoreCase(r.get("status")) || "HACKATHON_CREDIT".equalsIgnoreCase(r.get("status"))).count();
+        String attRate = totalAtt == 0 ? "0.0" : String.format(Locale.ROOT, "%.1f", presentAtt * 100.0 / totalAtt);
+        long openTickets = SmartCampusServer.tables.getOrDefault("helpdesk", List.of()).stream()
+                .filter(t -> !"RESOLVED".equalsIgnoreCase(t.get("status"))).count();
+        long activeLoans = SmartCampusServer.tables.getOrDefault("loans", List.of()).stream()
+                .filter(l -> !"Returned".equalsIgnoreCase(l.get("status"))).count();
+        java.math.BigDecimal feeCollected = java.math.BigDecimal.ZERO;
+        for (var tx : SmartCampusServer.tables.getOrDefault("fee_transactions", List.of())) {
+            if ("PAID".equalsIgnoreCase(tx.get("status"))) {
+                try { feeCollected = feeCollected.add(new java.math.BigDecimal(tx.getOrDefault("amount_rupees", "0"))); } catch (Exception ignored) {}
+            }
+        }
+        SmartCampusServer.send(e, 200, SmartCampusServer.obj(SmartCampusServer.m(
+                "users", String.valueOf(SmartCampusServer.tables.getOrDefault("users", List.of()).size()),
+                "students", String.valueOf(SmartCampusServer.tables.getOrDefault("students", List.of()).size()),
+                "faculty", String.valueOf(SmartCampusServer.tables.getOrDefault("faculty", List.of()).size()),
+                "departments", String.valueOf(SmartCampusServer.tables.getOrDefault("departments", List.of()).size()),
+                "courses", String.valueOf(SmartCampusServer.tables.getOrDefault("courses", List.of()).size()),
+                "campus_locations", String.valueOf(SmartCampusServer.tables.getOrDefault("campus_locations", List.of()).size()),
+                "attendance_rate", attRate,
+                "open_tickets", String.valueOf(openTickets),
+                "active_loans", String.valueOf(activeLoans),
+                "placement_drives", String.valueOf(SmartCampusServer.tables.getOrDefault("placement_drives", List.of()).size()),
+                "announcements", String.valueOf(SmartCampusServer.tables.getOrDefault("announcements", List.of()).size()),
+                "fee_collected_inr", feeCollected.toPlainString(),
+                "cloud_persistence", String.valueOf(CloudSyncStore.isConfigured()),
+                "firebase_configured", String.valueOf(SmartCampusServer.firebaseApiKey() != null)
+        )));
+    }
+
+    private static void adminSettings(HttpExchange e) throws Exception {
+        if (!SmartCampusServer.requireRoles(e, "ADMIN")) return;
+        String method = e.getRequestMethod();
+        List<Map<String, String>> list = SmartCampusServer.tables.computeIfAbsent("system_settings", k -> new ArrayList<>());
+        if (list.isEmpty()) {
+            SmartCampusServer.add("system_settings", SmartCampusServer.m(
+                    "campus_name", "GM University · Smart Campus 360",
+                    "academic_term", "2026–27 Odd Semester",
+                    "attendance_threshold", "75",
+                    "self_registration_enabled", "true",
+                    "maintenance_banner", ""
+            ));
+        }
+        Map<String, String> cfg = list.get(0);
+        if ("GET".equalsIgnoreCase(method)) {
+            Map<String, String> out = new LinkedHashMap<>(cfg);
+            out.put("cloud_persistence", String.valueOf(CloudSyncStore.isConfigured()));
+            out.put("firebase_auth_configured", String.valueOf(SmartCampusServer.firebaseApiKey() != null));
+            out.put("data_version", String.valueOf(SmartCampusServer.DATA_VERSION.get()));
+            SmartCampusServer.send(e, 200, SmartCampusServer.obj(out));
+            return;
+        }
+        if ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method)) {
+            String body = SmartCampusServer.read(e);
+            Map<String, String> actor = SmartCampusServer.session(e);
+            synchronized (SmartCampusServer.LOCK) {
+                for (String key : List.of("campus_name", "academic_term", "attendance_threshold", "self_registration_enabled", "maintenance_banner")) {
+                    String val = JsonUtil.val(body, key).trim();
+                    if (!val.isBlank() || "maintenance_banner".equals(key)) {
+                        cfg.put(key, val);
+                    }
+                }
+                cfg.put("updated_by", actor.get("username"));
+                cfg.put("updated_at", LocalDateTime.now().toString());
+                logAudit("SYSTEM_SETTINGS_UPDATED", actor.get("username"), "system_settings", cfg.getOrDefault("academic_term", ""));
+                SmartCampusServer.save();
+                SmartCampusServer.send(e, 200, SmartCampusServer.obj(SmartCampusServer.m("ok", "true")));
+            }
+            return;
+        }
+        SmartCampusServer.send(e, 405, SmartCampusServer.obj(SmartCampusServer.m("error", "Use GET or POST")));
     }
 
     private static String str(Object o) { return o == null ? "" : String.valueOf(o).trim(); }

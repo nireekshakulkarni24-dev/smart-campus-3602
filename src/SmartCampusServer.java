@@ -339,7 +339,7 @@ public class SmartCampusServer {
   Map<String,String>user=session(e);if(user==null){send(e,401,obj(m("error","Sign in to access this API")));return false;}
   String role=user.get("role"),method=e.getRequestMethod(),table=param(e,"table");
   if("ADMIN".equals(role))return true;
-  if("/api/copilot".equals(path)||"/api/emergency".equals(path)||"/api/transport".equals(path)||"/api/profile/update".equals(path)||path.startsWith("/api/navigation/"))return true;
+  if("/api/copilot".equals(path)||"/api/emergency".equals(path)||"/api/transport".equals(path)||"/api/profile/update".equals(path)||"/api/directory".equals(path)||path.startsWith("/api/navigation/"))return true;
   if("/api/profile".equals(path)&&param(e,"name").isBlank())return true;
   if("LIBRARY".equals(role)){if(("/api/data".equals(path)&&Set.of("books","loans").contains(table))||"/api/loans".equals(path)||"/api/borrow".equals(path))return true;send(e,403,obj(m("error","Library accounts may access library services only")));return false;}
   if("EXAM_CONTROLLER".equals(role)){if("/api/data".equals(path)&&Set.of("courses","students","resources","faculty","departments").contains(table))return true;send(e,403,obj(m("error","Exam controller accounts may access examination and academic catalog routes only")));return false;}
@@ -421,7 +421,7 @@ public class SmartCampusServer {
  static void gateApi(HttpExchange e,String path)throws Exception{GateModule.handle(e,path);}
  static void dash(HttpExchange e)throws Exception{String role=param(e,"role");Map<String,String>x=m("role",role,"students",n("students"),"faculty",n("faculty"),"courses",n("courses"),"resources",n("resources"),"books",n("books"),"notes",n("notes"),"assignments",n("assignments"),"events",n("events"),"attendance",n("attendance"),"bookings",n("bookings"),"buses",n("buses"),"maintenance",n("maintenance"),"lostfound",n("lostfound"));send(e,200,obj(x));}
  static String n(String t){return String.valueOf(tables.getOrDefault(t,List.of()).size());}
- static void addApi(HttpExchange e)throws Exception{String b=read(e),t=val(b,"table");if(!Set.of("students","faculty","courses","resources","events","assignments","notes","lostfound","maintenance").contains(t)){send(e,400,obj(m("error","Table not allowed")));return;}Map<String,String>r=new LinkedHashMap<>();for(String k:List.of("name","email","course","year","semester","register_number","skills","department","code","credits","type","location","capacity","equipment","status","title","date","description","due","faculty","file","item","reported_by","resource","usage_hours","last_maintenance","threshold_hours")){String v=val(b,k);if(!v.isEmpty())r.put(k,v);}r.put("data_origin","INSTITUTIONAL");r.put("id",UUID.randomUUID().toString());synchronized(LOCK){add(t,r);CampusDataSeeder.ensureAll();save();}send(e,200,obj(m("ok","true","id",r.get("id"))));}
+ static void addApi(HttpExchange e)throws Exception{String b=read(e),t=val(b,"table");if(!Set.of("students","faculty","courses","resources","events","assignments","notes","lostfound","maintenance").contains(t)){send(e,400,obj(m("error","Table not allowed")));return;}Map<String,String>r=new LinkedHashMap<>();for(String k:List.of("name","email","course","year","semester","register_number","skills","department","cabin","availability","specialization","code","credits","type","location","capacity","equipment","status","title","date","description","due","faculty","file","item","reported_by","resource","usage_hours","last_maintenance","threshold_hours")){String v=val(b,k);if(!v.isEmpty())r.put(k,v);}r.put("data_origin","INSTITUTIONAL");r.put("id",UUID.randomUUID().toString());synchronized(LOCK){add(t,r);CampusDataSeeder.ensureAll();save();}send(e,200,obj(m("ok","true","id",r.get("id"))));}
  static void del(HttpExchange e)throws Exception{String t=param(e,"table"),id=param(e,"id");if(!Set.of("students","faculty","courses","resources","events","assignments","notes","lostfound","maintenance").contains(t)||id.isBlank()){send(e,400,obj(m("error","Invalid table or missing record id")));return;}synchronized(LOCK){tables.getOrDefault(t,new ArrayList<>()).removeIf(r->id.equals(r.get("id")));save();}send(e,200,obj(m("ok","true")));}
  static void attendance(HttpExchange e)throws Exception{
   String method=e.getRequestMethod();
@@ -461,6 +461,7 @@ public class SmartCampusServer {
     phone=val(body,"phone").trim(),skills=val(body,"skills").trim(),email=val(body,"email").trim(),
     address=val(body,"address").trim(),city=val(body,"city").trim(),pincode=val(body,"pincode").trim(),
     department=val(body,"department").trim(),semester=val(body,"semester").trim(),
+    availability=val(body,"availability").trim(),cabin=val(body,"cabin").trim(),specialization=val(body,"specialization").trim(),
     photoData=val(body,"photo_data").trim(),fullName=val(body,"name").trim();
    if(!email.isBlank()&&!email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")){send(e,400,obj(m("error","Enter a valid email address")));return;}
    if(!phone.isBlank()&&!phone.matches("[+0-9 ()-]{7,20}")){send(e,400,obj(m("error","Enter a valid phone number (7-20 digits)")));return;}
@@ -492,6 +493,9 @@ public class SmartCampusServer {
      if(!pincode.isBlank())r.put("pincode",pincode);
      if(!department.isBlank())r.put("department",department);
      if(!semester.isBlank())r.put("semester",semester);
+     if(!availability.isBlank()&&"faculty".equals(table))r.put("availability",availability);
+     if(!cabin.isBlank()&&"faculty".equals(table))r.put("cabin",cabin);
+     if(!specialization.isBlank()&&"faculty".equals(table))r.put("specialization",specialization);
      if(!photoData.isBlank())r.put("photo_data",photoData);
     }
     save();
@@ -581,25 +585,40 @@ public class SmartCampusServer {
   Map<String,String>user=session(e);String method=e.getRequestMethod();
   if("POST".equals(method)){
    String body=read(e),subject=val(body,"subject").trim(),description=val(body,"description").trim(),category=val(body,"category").trim().toUpperCase(Locale.ROOT);
-   Map<String,String>routing=Map.of("PLACEMENT_ROADMAP","Placement roadmap","CAMPUS_SERVICES","Campus services","ADMINISTRATION_MESSAGE","Administration","IT_SUPPORT","IT support","LIBRARY_SUPPORT","Library support");
-   if(!routing.containsKey(category)){send(e,400,obj(m("error","Choose a valid helpdesk request type")));return;}
+   String location=val(body,"location").trim(),priority=val(body,"priority").trim().toUpperCase(Locale.ROOT);
+   if(priority.isBlank()||!Set.of("LOW","NORMAL","HIGH","URGENT").contains(priority))priority="NORMAL";
+   Map<String,String>routing=new LinkedHashMap<>();
+   routing.put("PLACEMENT_ROADMAP","Placement roadmap");
+   routing.put("CAMPUS_SERVICES","Campus services");
+   routing.put("ADMINISTRATION_MESSAGE","Administration");
+   routing.put("IT_SUPPORT","IT support");
+   routing.put("LIBRARY_SUPPORT","Library support");
+   routing.put("MAINTENANCE_COMPLAINT","Campus Maintenance");
+   routing.put("CAMPUS_COMPLAINT","Campus Complaint Desk");
+   routing.put("HOSTEL_ISSUE","Hostel Desk");
+   routing.put("ACADEMIC_QUERY","Faculty Academic Query");
+   if(!routing.containsKey(category)){send(e,400,obj(m("error","Choose a valid helpdesk or complaint category")));return;}
    if(subject.isBlank()||subject.length()>120||description.isBlank()||description.length()>2000){send(e,400,obj(m("error","Enter a subject (120 characters max) and request description (2000 characters max)")));return;}
    synchronized(LOCK){
-    Map<String,String>ticket=m("category",category,"category_label",routing.get(category),"assigned_to",routing.get(category),"subject",subject,"description",description,"reported_by",user.get("name"),"reported_by_username",user.get("username"),"status","OPEN","admin_reply","","created_at",LocalDateTime.now().toString());
+    Map<String,String>ticket=m("category",category,"category_label",routing.get(category),"assigned_to",routing.get(category),"subject",subject,"description",description,"location",location,"priority",priority,"reported_by",user.get("name"),"reported_by_username",user.get("username"),"status","OPEN","admin_reply","","created_at",LocalDateTime.now().toString());
     add("helpdesk",ticket);save();send(e,201,obj(m("ok","true","id",ticket.get("id"))));
    }return;
   }
   if("PUT".equals(method)){
-   if(!requireRoles(e,"ADMIN"))return;
+   if(!requireRoles(e,"ADMIN","FACULTY"))return;
    String body=read(e),id=val(body,"id").trim(),reply=val(body,"admin_reply").trim(),status=val(body,"status").trim().toUpperCase(Locale.ROOT);
    if(id.isBlank()||reply.length()>2000||!Set.of("OPEN","IN_PROGRESS","RESOLVED").contains(status)){send(e,400,obj(m("error","Provide a ticket ID, reply up to 2000 characters, and a valid status")));return;}
    synchronized(LOCK){
-    for(var ticket:tables.getOrDefault("helpdesk",List.of()))if(id.equals(ticket.get("id"))){ticket.put("admin_reply",reply);ticket.put("status",status);ticket.put("responded_by",user.get("username"));ticket.put("responded_at",LocalDateTime.now().toString());save();send(e,200,obj(m("ok","true")));return;}
+    for(var ticket:tables.getOrDefault("helpdesk",List.of()))if(id.equals(ticket.get("id"))){
+     if("FACULTY".equals(user.get("role"))&&!"ACADEMIC_QUERY".equals(ticket.get("category"))){send(e,403,obj(m("error","Faculty can reply only to Academic Queries")));return;}
+     ticket.put("admin_reply",reply);ticket.put("status",status);ticket.put("responded_by",user.get("name"));ticket.put("responded_at",LocalDateTime.now().toString());save();send(e,200,obj(m("ok","true")));return;
+    }
    }
    send(e,404,obj(m("error","Helpdesk request not found")));return;
   }
   if(!"GET".equals(method)){send(e,405,obj(m("error","Use GET, POST or PUT")));return;}
-  List<Map<String,String>>rows=new ArrayList<>();for(var row:tables.getOrDefault("helpdesk",List.of()))if("ADMIN".equals(user.get("role"))||user.get("username").equals(row.get("reported_by_username"))||(!row.containsKey("reported_by_username")&&user.get("name").equals(row.get("reported_by"))))rows.add(row);
+  List<Map<String,String>>rows=new ArrayList<>();for(var row:tables.getOrDefault("helpdesk",List.of()))if("ADMIN".equals(user.get("role"))||("FACULTY".equals(user.get("role"))&&"ACADEMIC_QUERY".equals(row.get("category")))||user.get("username").equals(row.get("reported_by_username"))||(!row.containsKey("reported_by_username")&&user.get("name").equals(row.get("reported_by"))))rows.add(row);
+  rows.sort((a,b)->b.getOrDefault("created_at","").compareTo(a.getOrDefault("created_at","")));
   send(e,200,array(rows));
  }
  static void notifications(HttpExchange e)throws Exception{String student=session(e).get("name");List<Map<String,String>>rows=new ArrayList<>();Map<String,int[]>by=new LinkedHashMap<>();for(Map<String,String>r:tables.getOrDefault("attendance",List.of())){if(!student.equals(r.get("student")))continue;int[]z=by.computeIfAbsent(r.get("course"),k->new int[2]);z[1]++;if("Present".equalsIgnoreCase(r.get("status")))z[0]++;}for(var en:by.entrySet()){int p=en.getValue()[0],t=en.getValue()[1];if(p*4<t*3){double percentage=p*100.0/t;int need=(int)Math.ceil(3.0*t-4.0*p);rows.add(m("type","ATTENDANCE","course",en.getKey(),"percentage",String.format(Locale.ROOT,"%.1f",percentage),"classes_needed",String.valueOf(Math.max(0,need))));}}for(var event:tables.getOrDefault("technical_events",List.of()))addEventNotification(rows,event,"TECHNICAL_EVENT");for(var event:tables.getOrDefault("sports_events",List.of()))addEventNotification(rows,event,"SPORTS_EVENT");send(e,200,array(rows));}
@@ -676,7 +695,12 @@ public class SmartCampusServer {
  static void skills(HttpExchange e)throws Exception{String student=param(e,"student");String skills="";for(var s:tables.getOrDefault("students",List.of()))if(student.equals(s.get("name")))skills=s.getOrDefault("skills","");List<Map<String,String>>out=new ArrayList<>();for(var c:tables.getOrDefault("courses",List.of())){int score=0;String text=(c.get("name")+" "+c.get("code")).toLowerCase();for(String sk:skills.toLowerCase().split(","))if(!sk.isBlank()&&text.contains(sk.trim()))score+=2;out.add(m("course",c.get("name"),"code",c.get("code"),"match",String.valueOf(Math.min(100,40+score*15)),"reason",score>0?"Matches one or more profile skills":"Broad skill-development opportunity"));}out.sort((a,b)->Integer.compare(Integer.parseInt(b.get("match")),Integer.parseInt(a.get("match"))));send(e,200,array(out));}
  static void lostFound(HttpExchange e)throws Exception{String b=read(e);if("POST".equalsIgnoreCase(e.getRequestMethod())){synchronized(LOCK){add("lostfound",m("item",val(b,"item"),"type",val(b,"type"),"location",val(b,"location"),"date",val(b,"date"),"status",val(b,"type"),"reported_by",val(b,"reported_by"),"description",val(b,"description")));save();}send(e,200,obj(m("ok","true")));return;}String query=param(e,"q").toLowerCase(Locale.ROOT),type=param(e,"type").toUpperCase(Locale.ROOT);List<Map<String,String>>items=new ArrayList<>();for(var item:tables.getOrDefault("lostfound",List.of())){String searchable=(item.getOrDefault("item","")+" "+item.getOrDefault("location","")+" "+item.getOrDefault("description","")).toLowerCase(Locale.ROOT);if((query.isBlank()||searchable.contains(query))&&(type.isBlank()||"ALL".equals(type)||type.equalsIgnoreCase(item.getOrDefault("type",""))))items.add(item);}send(e,200,array(items));}
  static void maintenance(HttpExchange e)throws Exception{if("POST".equalsIgnoreCase(e.getRequestMethod())){String b=read(e);synchronized(LOCK){add("maintenance",m("equipment",val(b,"equipment"),"resource",val(b,"resource"),"usage_hours",val(b,"usage_hours"),"last_maintenance",val(b,"last_maintenance"),"threshold_hours",val(b,"threshold_hours"),"status",val(b,"status")));save();}send(e,200,obj(m("ok","true")));return;}send(e,200,array(tables.getOrDefault("maintenance",List.of())));}
- static void emergency(HttpExchange e)throws Exception{int occ=0;for(var b:tables.getOrDefault("bookings",List.of()))occ+=10;send(e,200,obj(m("status","SIMULATION MODE","estimated_occupancy",String.valueOf(occ),"available_exits","6","medical_room","Block B Ground","security","Main Gate","assembly_point","Sports Ground","message","This is a demonstration only; no real emergency alert is sent.")));}
+ static void emergency(HttpExchange e)throws Exception{
+  List<Map<String,String>>contacts=new ArrayList<>(tables.getOrDefault("emergency_contacts",List.of()));
+  List<Map<String,String>>locations=CAMPUS_GRAPH.emergencyShortcuts();
+  String json=obj2("status","ACTIVE DIRECTORY","available_exits","Main Gate, East Campus Exit","medical_room","Block B Ground · Health Desk","security","Main Gate Security Control","assembly_point","Central Lawn · Emergency Assembly Point","contacts",array(contacts),"locations",array(locations),"message","Campus emergency contacts and evacuation assembly points.");
+  send(e,200,json);
+ }
  static void transport(HttpExchange e)throws Exception{
   String method=e.getRequestMethod();
   if("GET".equals(method)){
@@ -709,7 +733,7 @@ public class SmartCampusServer {
   send(e,405,obj(m("error","Use GET, POST, PUT or DELETE")));
  }
  static void navDestinations(HttpExchange e)throws Exception{send(e,200,array(CAMPUS_GRAPH.destinations(param(e,"q"))));}
- static void navRoute(HttpExchange e)throws Exception{try{Map<String,Object> r=CAMPUS_GRAPH.route(param(e,"from"),param(e,"to"),"true".equalsIgnoreCase(param(e,"accessible")));StringBuilder b=new StringBuilder("{\"distance_metres\":").append(r.get("distance_metres")).append(",\"accessible\":").append(r.get("accessible")).append(",\"steps\":").append(array((List<Map<String,String>>)r.get("steps"))).append("}");send(e,200,b.toString());}catch(IllegalArgumentException x){send(e,400,obj(m("error",x.getMessage())));}}
+ static void navRoute(HttpExchange e)throws Exception{try{Map<String,Object> r=CAMPUS_GRAPH.route(param(e,"from"),param(e,"to"),"true".equalsIgnoreCase(param(e,"accessible")));StringBuilder b=new StringBuilder("{\"distance_metres\":").append(r.get("distance_metres")).append(",\"estimated_walk_minutes\":").append(r.get("estimated_walk_minutes")).append(",\"accessible\":").append(r.get("accessible")).append(",\"steps\":").append(array((List<Map<String,String>>)r.get("steps"))).append("}");send(e,200,b.toString());}catch(IllegalArgumentException x){send(e,400,obj(m("error",x.getMessage())));}}
  static void navLocate(HttpExchange e)throws Exception{String method=param(e,"method");Map<String,String> n=null;if("QR".equalsIgnoreCase(method))n=CAMPUS_GRAPH.byQr(param(e,"code"));else if("MANUAL".equalsIgnoreCase(method))n=CAMPUS_GRAPH.byManual(param(e,"building"),param(e,"floor"),param(e,"room"));else if("GPS".equalsIgnoreCase(method)){send(e,501,obj(m("error","GPS campus coordinates are not configured. Use QR or manual selection until surveyed campus coordinates are added.")));return;}if(n==null){send(e,404,obj(m("error","Location not recognized")));return;}send(e,200,obj(n));}
  static void navNearby(HttpExchange e)throws Exception{send(e,200,array(CAMPUS_GRAPH.nearby(param(e,"id"))));}
  static void copilot(HttpExchange e)throws Exception{Map<String,String>user=session(e);if(user==null){send(e,401,obj(m("error","Sign in required")));return;}String q=param(e,"q");String answer=CopilotService.answer(user,q);send(e,200,obj(m("answer",answer,"role",user.get("role"),"user",user.get("name"))));}

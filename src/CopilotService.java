@@ -54,7 +54,7 @@ public final class CopilotService {
         if (containsAny(q, "assignment", "note", "homework")) {
             parts.add(assignmentsAnswer(role, name));
         }
-        if (containsAny(q, "map", "navigate", "where", "building", "location", "block")) {
+        if (containsAny(q, "map", "navigate", "where", "building", "location", "block", "auditorium", "canteen", "washroom", "parking", "principal")) {
             parts.add(mapAnswer(q));
         }
         if (containsAny(q, "event", "sport", "technical", "fest")) {
@@ -62,6 +62,18 @@ public final class CopilotService {
         }
         if (containsAny(q, "placement", "internship", "job", "recruit", "career", "package", "company")) {
             parts.add(placementsAnswer(role, username));
+        }
+        if (containsAny(q, "faculty", "professor", "teacher", "hod", "cabin", "office", "contact")) {
+            parts.add(facultyAnswer());
+        }
+        if (containsAny(q, "notice", "announcement", "circular", "update")) {
+            parts.add(noticesAnswer());
+        }
+        if (containsAny(q, "department", "course", "subject", "credit")) {
+            parts.add(departmentAnswer());
+        }
+        if (containsAny(q, "emergency", "ambulance", "fire", "security", "assembly", "exit")) {
+            parts.add(emergencyAnswer());
         }
 
         if (parts.isEmpty()) {
@@ -382,5 +394,37 @@ public final class CopilotService {
         }
         long totalApps = SmartCampusServer.tables.getOrDefault("placement_applications", List.of()).size();
         return open + " active placement/internship drive(s) open, with " + totalApps + " total student application(s).";
+    }
+
+    private static String facultyAnswer() {
+        var list = SmartCampusServer.tables.getOrDefault("faculty", List.of());
+        if (list.isEmpty()) return "No faculty profiles found.";
+        List<String> items = new ArrayList<>();
+        for (var f : list) {
+            items.add(f.get("name") + " (" + f.getOrDefault("department", "Campus") + ", " + f.getOrDefault("cabin", "Faculty Wing") + ", " + f.getOrDefault("availability", "Available") + ")");
+        }
+        return "Faculty directory (" + list.size() + "): " + String.join("; ", items.subList(0, Math.min(4, items.size()))) + ".";
+    }
+
+    private static String noticesAnswer() {
+        var list = SmartCampusServer.tables.getOrDefault("announcements", List.of());
+        if (list.isEmpty()) return "No campus notices have been posted yet.";
+        var latest = list.get(list.size() - 1);
+        return list.size() + " official notice(s). Latest: \"" + latest.getOrDefault("title", "") + "\" — " + latest.getOrDefault("message", "");
+    }
+
+    private static String departmentAnswer() {
+        var depts = SmartCampusServer.tables.getOrDefault("departments", List.of());
+        var courses = SmartCampusServer.tables.getOrDefault("courses", List.of());
+        List<String> names = new ArrayList<>();
+        for (var d : depts) names.add(d.get("code") + " (" + d.get("name") + ")");
+        return depts.size() + " department(s) and " + courses.size() + " course(s) active: " + String.join(", ", names) + ".";
+    }
+
+    private static String emergencyAnswer() {
+        var contacts = SmartCampusServer.tables.getOrDefault("emergency_contacts", List.of());
+        List<String> lines = new ArrayList<>();
+        for (var c : contacts) lines.add(c.get("title") + ": " + c.get("phone") + " (" + c.get("location") + ")");
+        return "Campus Emergency Contacts: " + String.join("; ", lines) + ". Assembly Point: Central Lawn.";
     }
 }

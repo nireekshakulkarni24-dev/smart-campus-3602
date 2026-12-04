@@ -17,7 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Frosted Glass & Sapphire Blue UI component builders.
+ * Theme-aware Frosted Glass & Sapphire Blue UI component builders.
  */
 public class UIHelper {
     public enum BadgeTone {
@@ -54,9 +54,15 @@ public class UIHelper {
         return new RippleDrawable(ColorStateList.valueOf(rippleColor), base, null);
     }
 
-    /** Primary Frosted Glass Card */
+    public static void fadeIn(View v) {
+        if (v == null) return;
+        v.setAlpha(0f);
+        v.animate().alpha(1f).setDuration(220).start();
+    }
+
+    /** Primary Frosted Glass Card (Theme-aware) */
     public static LinearLayout createCard(Context ctx) {
-        return createGlassCard(ctx, MuiTheme.Palette.GLASS_LIGHT, MuiTheme.Palette.GLASS_BORDER_LIGHT, MuiTheme.Shape.RADIUS_LG);
+        return createGlassCard(ctx, MuiTheme.cardSurface(ctx), MuiTheme.cardBorder(ctx), MuiTheme.Shape.RADIUS_LG);
     }
 
     public static LinearLayout createGlassCard(Context ctx, int bgColor, int borderColor, int radiusDp) {
@@ -79,7 +85,7 @@ public class UIHelper {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextSize(sizeSp);
-        tv.setTextColor(MuiTheme.Palette.INK);
+        tv.setTextColor(MuiTheme.ink(ctx));
         tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         return tv;
     }
@@ -88,8 +94,8 @@ public class UIHelper {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextSize(sizeSp);
-        tv.setTextColor(MuiTheme.Palette.MUTED);
-        tv.setLineSpacing(dp(ctx, 2), 1.05f);
+        tv.setTextColor(MuiTheme.muted(ctx));
+        tv.setLineSpacing(dp(ctx, 2), 1.08f);
         tv.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         return tv;
     }
@@ -129,18 +135,18 @@ public class UIHelper {
     }
 
     public static Button createTonalButton(Context ctx, String text, int bgColor, int textColor) {
-        return buildPillButton(ctx, text, bgColor, textColor, MuiTheme.Palette.GLASS_BORDER_LIGHT, 14, 10, 13);
+        return buildPillButton(ctx, text, bgColor, textColor, MuiTheme.cardBorder(ctx), 14, 10, 13);
     }
 
     public static Button createOutlinedButton(Context ctx, String text, int textColor) {
-        return buildPillButton(ctx, text, MuiTheme.Palette.GLASS_LIGHT_STRONG, textColor, MuiTheme.Palette.SKY_BORDER, 14, 10, 13);
+        return buildPillButton(ctx, text, MuiTheme.cardStrongSurface(ctx), MuiTheme.isDark(ctx) ? Color.WHITE : textColor, MuiTheme.skyBorder(ctx), 14, 10, 13);
     }
 
     public static Button createChipButton(Context ctx, String text, boolean active) {
-        int bg = active ? MuiTheme.Palette.BLUE_MAIN : MuiTheme.Palette.GLASS_LIGHT;
-        int fg = active ? Color.WHITE : MuiTheme.Palette.INK;
-        int border = active ? MuiTheme.Palette.BLUE_MAIN : MuiTheme.Palette.GLASS_BORDER_LIGHT;
-        return buildPillButton(ctx, text, bg, fg, border, 16, 8, 12);
+        int bg = active ? MuiTheme.Palette.BLUE_MAIN : MuiTheme.cardSurface(ctx);
+        int fg = active ? Color.WHITE : MuiTheme.ink(ctx);
+        int border = active ? MuiTheme.Palette.BLUE_MAIN : MuiTheme.cardBorder(ctx);
+        return buildPillButton(ctx, text, bg, fg, border, 14, 8, 12);
     }
 
     public static LinearLayout createGlassCircleButton(Context ctx, int iconRes, int tintColor, String desc, View.OnClickListener onClick) {
@@ -150,7 +156,7 @@ public class UIHelper {
         int size = dp(ctx, 40);
         btn.setLayoutParams(new LinearLayout.LayoutParams(size, size));
         btn.setBackground(rippleWrapper(
-            shapeDrawable(ctx, MuiTheme.Palette.GLASS_LIGHT_STRONG, MuiTheme.Palette.GLASS_BORDER_LIGHT, MuiTheme.Shape.RADIUS_PILL, 1),
+            shapeDrawable(ctx, MuiTheme.cardStrongSurface(ctx), MuiTheme.cardBorder(ctx), MuiTheme.Shape.RADIUS_PILL, 1),
             Color.parseColor("#222563EB")
         ));
         btn.setClickable(true);
@@ -159,7 +165,7 @@ public class UIHelper {
 
         ImageView iv = new ImageView(ctx);
         iv.setImageResource(iconRes);
-        iv.setColorFilter(tintColor, PorterDuff.Mode.SRC_IN);
+        iv.setColorFilter(MuiTheme.isDark(ctx) ? Color.parseColor("#93C5FD") : tintColor, PorterDuff.Mode.SRC_IN);
         int iconPx = dp(ctx, 19);
         iv.setLayoutParams(new LinearLayout.LayoutParams(iconPx, iconPx));
         btn.addView(iv);
@@ -187,8 +193,8 @@ public class UIHelper {
                 bg = MuiTheme.Palette.ERROR_BG;
                 break;
             case NEUTRAL:
-                fg = MuiTheme.Palette.BLUE_DARK;
-                bg = MuiTheme.Palette.SKY_SOFT;
+                fg = MuiTheme.accentText(ctx);
+                bg = MuiTheme.skySoft(ctx);
                 break;
             case WARNING:
             default:
@@ -211,12 +217,12 @@ public class UIHelper {
         EditText et = new EditText(ctx);
         et.setHint(hint);
         et.setHintTextColor(MuiTheme.Palette.DISABLED);
-        et.setTextColor(MuiTheme.Palette.INK);
+        et.setTextColor(MuiTheme.ink(ctx));
         et.setTextSize(14);
         int padH = dp(ctx, 16);
         int padV = dp(ctx, 13);
         et.setPadding(padH, padV, padH, padV);
-        et.setBackground(shapeDrawable(ctx, MuiTheme.Palette.GLASS_INPUT, MuiTheme.Palette.SKY_BORDER, MuiTheme.Shape.RADIUS_MD, 1));
+        et.setBackground(shapeDrawable(ctx, MuiTheme.inputSurface(ctx), MuiTheme.inputBorder(ctx), MuiTheme.Shape.RADIUS_MD, 1));
         if (isPassword) {
             et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         } else {
@@ -235,7 +241,7 @@ public class UIHelper {
         LinearLayout bar = new LinearLayout(ctx);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackground(shapeDrawable(ctx, MuiTheme.Palette.GLASS_LIGHT_STRONG, MuiTheme.Palette.GLASS_BORDER_LIGHT, MuiTheme.Shape.RADIUS_PILL, 1));
+        bar.setBackground(shapeDrawable(ctx, MuiTheme.cardStrongSurface(ctx), MuiTheme.cardBorder(ctx), MuiTheme.Shape.RADIUS_PILL, 1));
         bar.setPadding(dp(ctx, 14), dp(ctx, 4), dp(ctx, 14), dp(ctx, 4));
         bar.setElevation(dp(ctx, 2));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
@@ -247,7 +253,7 @@ public class UIHelper {
 
         ImageView icon = new ImageView(ctx);
         icon.setImageResource(R.drawable.ic_search);
-        icon.setColorFilter(MuiTheme.Palette.BLUE_SAPPHIRE, PorterDuff.Mode.SRC_IN);
+        icon.setColorFilter(MuiTheme.isDark(ctx) ? Color.parseColor("#93C5FD") : MuiTheme.Palette.BLUE_SAPPHIRE, PorterDuff.Mode.SRC_IN);
         int sz = dp(ctx, 18);
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(sz, sz);
         ilp.setMargins(0, 0, dp(ctx, 8), 0);
@@ -257,7 +263,7 @@ public class UIHelper {
         EditText et = new EditText(ctx);
         et.setHint(hint);
         et.setHintTextColor(MuiTheme.Palette.DISABLED);
-        et.setTextColor(MuiTheme.Palette.INK);
+        et.setTextColor(MuiTheme.ink(ctx));
         et.setTextSize(14);
         et.setBackground(null);
         et.setPadding(0, dp(ctx, 9), 0, dp(ctx, 9));
@@ -272,7 +278,7 @@ public class UIHelper {
 
     public static void addLabeledInput(Context ctx, LinearLayout parent, String label, EditText field) {
         TextView lbl = createTitle(ctx, label, 12);
-        lbl.setTextColor(MuiTheme.Palette.MUTED);
+        lbl.setTextColor(MuiTheme.muted(ctx));
         lbl.setPadding(dp(ctx, 4), 0, 0, dp(ctx, 5));
         parent.addView(lbl);
         parent.addView(field);
@@ -280,7 +286,7 @@ public class UIHelper {
 
     public static View createDivider(Context ctx) {
         View line = new View(ctx);
-        line.setBackgroundColor(MuiTheme.Palette.SKY_BORDER);
+        line.setBackgroundColor(MuiTheme.skyBorder(ctx));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             dp(ctx, 1)
@@ -297,7 +303,7 @@ public class UIHelper {
         avatar.setTextSize(sizeDp >= 60 ? 20 : 13);
         avatar.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(shapeDrawable(ctx, bgColor, MuiTheme.Palette.GLASS_BORDER_LIGHT, radiusDp, 1));
+        avatar.setBackground(shapeDrawable(ctx, bgColor, MuiTheme.cardBorder(ctx), radiusDp, 1));
         int px = dp(ctx, sizeDp);
         avatar.setLayoutParams(new LinearLayout.LayoutParams(px, px));
         return avatar;
@@ -307,7 +313,7 @@ public class UIHelper {
         int clamped = Math.max(0, Math.min(100, percent));
         LinearLayout track = new LinearLayout(ctx);
         track.setOrientation(LinearLayout.HORIZONTAL);
-        track.setBackground(shapeDrawable(ctx, MuiTheme.Palette.SKY_SOFT, MuiTheme.Palette.SKY_BORDER, MuiTheme.Shape.RADIUS_PILL, 1));
+        track.setBackground(shapeDrawable(ctx, MuiTheme.skySoft(ctx), MuiTheme.skyBorder(ctx), MuiTheme.Shape.RADIUS_PILL, 1));
         LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             dp(ctx, 10)
@@ -338,7 +344,7 @@ public class UIHelper {
         int p = dp(ctx, 14);
         card.setPadding(p, p, p, p);
 
-        GradientDrawable base = shapeDrawable(ctx, MuiTheme.Palette.GLASS_LIGHT, MuiTheme.Palette.GLASS_BORDER_LIGHT, MuiTheme.Shape.RADIUS_LG, 1);
+        GradientDrawable base = shapeDrawable(ctx, MuiTheme.cardSurface(ctx), MuiTheme.cardBorder(ctx), MuiTheme.Shape.RADIUS_LG, 1);
         card.setBackground(rippleWrapper(base, Color.parseColor("#182563EB")));
         card.setElevation(dp(ctx, 2));
         card.setClickable(true);
@@ -376,7 +382,7 @@ public class UIHelper {
         card.addView(textCol);
 
         TextView chevron = createTitle(ctx, "›", 18);
-        chevron.setTextColor(MuiTheme.Palette.BLUE_SAPPHIRE);
+        chevron.setTextColor(MuiTheme.isDark(ctx) ? Color.parseColor("#93C5FD") : MuiTheme.Palette.BLUE_SAPPHIRE);
         chevron.setPadding(dp(ctx, 8), 0, dp(ctx, 4), 0);
         card.addView(chevron);
 

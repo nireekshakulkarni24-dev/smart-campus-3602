@@ -21,6 +21,9 @@ public final class CampusDataSeeder {
         ensureHostelRelations();
         ensureHealthDesk();
         ensurePlacements();
+        enrichFacultyProfiles();
+        ensureAnnouncementsAndEmergency();
+        ensureSystemSettings();
         ensureCampusMap();
         SmartCampusServer.CAMPUS_GRAPH.reload(
                 SmartCampusServer.tables.getOrDefault("campus_locations", List.of()),
@@ -568,17 +571,102 @@ public final class CampusDataSeeder {
         }
     }
 
-    private static void ensureCampusMap() {
-        if (SmartCampusServer.tables.getOrDefault("campus_locations", List.of()).isEmpty()) {
-            for (var loc : SmartCampusServer.CAMPUS_GRAPH.snapshotLocations()) {
-                loc.put("data_origin", "SAMPLE");
-                SmartCampusServer.add("campus_locations", loc);
+    private static void enrichFacultyProfiles() {
+        int cabinNum = 201;
+        for (var f : SmartCampusServer.tables.getOrDefault("faculty", List.of())) {
+            if (f.getOrDefault("cabin", "").isBlank()) {
+                f.put("cabin", "Block A · Room " + cabinNum++);
+            }
+            if (f.getOrDefault("availability", "").isBlank()) {
+                f.put("availability", "Mon–Fri · 10:00–16:00 (Available)");
+            }
+            if (f.getOrDefault("specialization", "").isBlank()) {
+                f.put("specialization", f.getOrDefault("department", "Engineering"));
+            }
+            if (f.getOrDefault("username", "").isBlank()) {
+                for (var u : SmartCampusServer.tables.getOrDefault("users", List.of())) {
+                    if ("FACULTY".equals(u.get("role")) && u.getOrDefault("name", "").equalsIgnoreCase(f.get("name"))) {
+                        f.put("username", u.get("username"));
+                        break;
+                    }
+                }
             }
         }
-        if (SmartCampusServer.tables.getOrDefault("campus_paths", List.of()).isEmpty()) {
+    }
+
+    private static void ensureAnnouncementsAndEmergency() {
+        if (SmartCampusServer.tables.getOrDefault("announcements", List.of()).isEmpty()) {
+            SmartCampusServer.add("announcements", SmartCampusServer.m(
+                    "title", "Welcome to Smart Campus 360 Cloud Portal",
+                    "message", "Attendance, timetable, digital student ID, library loans, placements, and interactive campus navigation are live on the cloud database.",
+                    "category", "GENERAL",
+                    "published_by", "Administrator",
+                    "published_role", "ADMIN",
+                    "published_at", LocalDateTime.now().minusDays(1).toString(),
+                    "data_origin", "SAMPLE"
+            ));
+            SmartCampusServer.add("announcements", SmartCampusServer.m(
+                    "title", "75% Minimum Attendance Reminder",
+                    "message", "Students must maintain at least 75% attendance across each course. Hackathon participation credits can be submitted under Hackathon Credits.",
+                    "category", "ACADEMIC",
+                    "published_by", "Dr. Ananya Rao",
+                    "published_role", "FACULTY",
+                    "published_at", LocalDateTime.now().toString(),
+                    "data_origin", "SAMPLE"
+            ));
+        }
+        if (SmartCampusServer.tables.getOrDefault("emergency_contacts", List.of()).isEmpty()) {
+            SmartCampusServer.add("emergency_contacts", SmartCampusServer.m("title", "Campus Security Control Room", "phone", "+91 8192200100", "location", "Main Gate (Entrance & Security)", "category", "SECURITY", "available", "24/7"));
+            SmartCampusServer.add("emergency_contacts", SmartCampusServer.m("title", "Campus Medical Room & First Aid", "phone", "+91 8192200108", "location", "Block B Ground · Health Desk", "category", "MEDICAL", "available", "08:00–20:00 (On-call 24/7)"));
+            SmartCampusServer.add("emergency_contacts", SmartCampusServer.m("title", "Fire & Evacuation Helpline", "phone", "101 / +91 8192200112", "location", "Emergency Assembly Point · Central Lawn", "category", "FIRE", "available", "24/7"));
+            SmartCampusServer.add("emergency_contacts", SmartCampusServer.m("title", "Chief Warden Emergency Desk", "phone", "+91 8192200101", "location", "Hostel Zone", "category", "HOSTEL", "available", "24/7"));
+        }
+    }
+
+    private static void ensureSystemSettings() {
+        if (!SmartCampusServer.tables.getOrDefault("system_settings", List.of()).isEmpty()) return;
+        SmartCampusServer.add("system_settings", SmartCampusServer.m(
+                "campus_name", "GM University · Smart Campus 360",
+                "academic_term", "2026–27 Odd Semester",
+                "attendance_threshold", "75",
+                "self_registration_enabled", "true",
+                "maintenance_banner", "",
+                "updated_by", "system",
+                "updated_at", LocalDateTime.now().toString()
+        ));
+    }
+
+    private static void ensureCampusMap() {
+        List<Map<String, String>> existingLocs = SmartCampusServer.tables.computeIfAbsent("campus_locations", k -> new ArrayList<>());
+        Set<String> existingCodes = new HashSet<>();
+        for (var loc : existingLocs) {
+            existingCodes.add(loc.getOrDefault("code", "").toLowerCase(Locale.ROOT));
+        }
+        if (existingLocs.isEmpty() || existingLocs.stream().anyMatch(l -> "SAMPLE".equals(l.get("data_origin")))) {
+            for (var loc : SmartCampusServer.CAMPUS_GRAPH.snapshotLocations()) {
+                String code = loc.getOrDefault("code", "").toLowerCase(Locale.ROOT);
+                if (!existingCodes.contains(code)) {
+                    loc.put("data_origin", "SAMPLE");
+                    SmartCampusServer.add("campus_locations", loc);
+                    existingCodes.add(code);
+                }
+            }
+        }
+        List<Map<String, String>> existingPaths = SmartCampusServer.tables.computeIfAbsent("campus_paths", k -> new ArrayList<>());
+        Set<String> existingEdgeKeys = new HashSet<>();
+        for (var p : existingPaths) {
+            String a = p.getOrDefault("from_code", ""), b = p.getOrDefault("to_code", ""), mode = p.getOrDefault("mode", "WALK");
+            existingEdgeKeys.add((a.compareTo(b) <= 0 ? a + "|" + b : b + "|" + a) + "|" + mode);
+        }
+        if (existingPaths.isEmpty() || existingPaths.stream().anyMatch(p -> "SAMPLE".equals(p.get("data_origin")))) {
             for (var path : SmartCampusServer.CAMPUS_GRAPH.snapshotPaths()) {
-                path.put("data_origin", "SAMPLE");
-                SmartCampusServer.add("campus_paths", path);
+                String a = path.getOrDefault("from_code", ""), b = path.getOrDefault("to_code", ""), mode = path.getOrDefault("mode", "WALK");
+                String key = (a.compareTo(b) <= 0 ? a + "|" + b : b + "|" + a) + "|" + mode;
+                if (!existingEdgeKeys.contains(key)) {
+                    path.put("data_origin", "SAMPLE");
+                    SmartCampusServer.add("campus_paths", path);
+                    existingEdgeKeys.add(key);
+                }
             }
         }
     }

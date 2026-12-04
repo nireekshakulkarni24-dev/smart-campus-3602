@@ -1,37 +1,49 @@
-# Smart Campus 360 — Deployment, Production URL & Android APK Guide
+# Smart Campus 360 (v3.0.0) — Deployment, Production URL & Android APK Guide
 
-## 1. Backend Deployment
-1. Ensure Java 17+ JDK is installed (`java -version`).
-2. Compile and package the backend:
-   - Windows: `build-backend.bat`
-   - Linux/macOS: `./run.sh`
-3. Configure environment variables (see `.env.example`):
-   - `RAZORPAY_KEY_ID` (`rzp_test_...`) and `RAZORPAY_KEY_SECRET` (for Razorpay Test Mode; if omitted, the verified local test gateway remains available).
-   - `SMARTCAMPUS_BIOMETRIC_KEY` and `SMARTCAMPUS_GATE_QR_SECRET` (for AI Gate face/QR features).
-4. Run behind an HTTPS reverse proxy (e.g., Nginx / Caddy / Cloudflare Tunnel / Render / Railway / AWS EC2) forwarding `https://api.yourdomain.com` -> `http://127.0.0.1:8080`.
-5. Persistence: All relational records are stored in `data/store.db` and preserved across restarts.
+## 1. Production Architecture
+- **Production Backend (Render Docker)**: `https://smartcampus360-api.onrender.com`
+- **Health Check Endpoint**: `GET https://smartcampus360-api.onrender.com/api/health`
+- **Firebase Project**: `smartcampus-360-nk24`
+  - **Authentication**: Email/Password REST & backend `/api/auth/firebase` verification (`FIREBASE_API_KEY`).
+  - **Cloud Persistence**: Firebase Realtime Database (`FIREBASE_RTDB_URL`) via `CloudSyncStore` using `FIREBASE_SERVICE_ACCOUNT_B64` (set in Render Environment Variables; never committed to Git).
 
-## 2. Production API URL Configuration (Android APK)
-- **Debug builds**: default to `http://10.0.2.2:8080` (Android Emulator) and allow overriding via `-PDEV_API_URL=...` or the in-app Dev Server dialog.
-- **Release builds**: NEVER use `localhost` or `127.0.0.1`. Build with your permanent HTTPS backend URL:
-  ```bash
-  cd android
-  ./gradlew assembleRelease -PPROD_API_URL=https://api.yourdomain.com
-  ```
+## 2. Backend Deployment (Render & Local)
+1. Java 17+ JDK (`java -version`).
+2. Render builds directly from `Dockerfile` using `render.yaml` on `main`.
+3. Required Render environment variables:
+   - `SMARTCAMPUS_DATA_DIR=/app/data`
+   - `FIREBASE_API_KEY` (Firebase Web API key)
+   - `FIREBASE_RTDB_URL=https://smartcampus-360-nk24-default-rtdb.firebaseio.com`
+   - `FIREBASE_SERVICE_ACCOUNT_B64` (Base64-encoded service account JSON for persistent cloud DB sync across Render container restarts)
+   - `SMARTCAMPUS_BIOMETRIC_KEY` & `SMARTCAMPUS_GATE_QR_SECRET` (auto-generated in `render.yaml`)
+   - Optional: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `ALLOWED_ORIGINS`
 
-## 3. Building & Installing the Android APK
-1. Install Android Studio / Android SDK (Platform 35, Build-Tools 35.0.0) and Gradle 8.10.2.
-2. Set `android/local.properties`:
+## 3. Android App Configuration (Direct Cloud Login)
+- **Production Backend URL**: `https://smartcampus360-api.onrender.com` (baked into `BuildConfig.BACKEND_BASE_URL` and `BuildConfig.API_BASE_URL`).
+- **No Manual IP / Server URL Screen**: `ALLOW_SERVER_OVERRIDE` defaults to `false` across production and standard debug builds. Normal users see:
+  1. Branded Splash Screen (auto-connects to `https://smartcampus360-api.onrender.com/api/health` & refreshes saved session).
+  2. Clean Direct Login Screen (Email / Student ID + Password, Show/Hide, Forgot Password, Register).
+  3. Role-specific Dashboard (`STUDENT`, `FACULTY`, `ADMIN`).
+- **Advanced Diagnostics**: Available exclusively inside the `ADMIN` role (`System Settings & Diagnostics`).
+
+## 4. Building & Signing the Android APK
+1. Android SDK Platform 34 (`compileSdk 34`, `targetSdk 34`) & Gradle `8.10.2`.
+2. Local SDK path in `android/local.properties` (gitignored):
    ```properties
-   sdk.dir=C\:\\Users\\<YOUR_USER>\\AppData\\Local\\Android\\Sdk
+   sdk.dir=C\:\\Users\\Nireeksha\\Desktop\\android_tools\\sdk
    ```
-3. Run `android/build_apk.bat` (or `gradle assembleDebug` / `gradle assembleRelease -PPROD_API_URL=https://...`).
-4. Install on an Android device/emulator:
+3. Build commands:
    ```bash
-   adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+   cd android
+   gradle assembleDebug assembleRelease -PPROD_API_URL=https://smartcampus360-api.onrender.com --no-daemon
    ```
+4. For Play Store / release signing, pass `-PRELEASE_STORE_FILE=... -PRELEASE_STORE_PASSWORD=... -PRELEASE_KEY_ALIAS=... -PRELEASE_KEY_PASSWORD=...` (configured automatically in `.github/workflows/ci-build-apk.yml` using GitHub Secrets).
+5. Installable local APK output:
+   - `APK_OUTPUT/SmartCampus360.apk`
+   - `nireeksha/SmartCampus360.apk`
+   - `android/release-artifacts/SmartCampus360-v3.apk`
 
-## 4. Test Accounts by Role
+## 5. Role Reference Accounts (Sample Seed)
 | Role | Username | Password |
 |---|---|---|
 | Super Admin | `admin` | `admin` |

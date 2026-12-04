@@ -206,6 +206,7 @@ async function profilePage(c) {
           <label>Phone<input id="profPhone" value="${escapeHtml(p.phone || '')}" placeholder="+91 9876543210"></label>
           <label>Department<input id="profDept" value="${escapeHtml(p.department || p.course || '')}"></label>
           <label>Semester<input id="profSem" type="number" min="1" max="12" value="${escapeHtml(p.semester || '')}"></label>
+          ${ROLE === 'FACULTY' ? `<label>Office / Cabin<input id="profCabin" value="${escapeHtml(p.cabin || '')}" placeholder="Block A · Room 201"></label><label>Availability<input id="profAvail" value="${escapeHtml(p.availability || '')}" placeholder="Mon–Fri 10:00–16:00"></label>` : ''}
           <label>Skills<input id="profSkills" value="${escapeHtml(p.skills || '')}" placeholder="Java, Python, SQL"></label>
           <label class="full">Street Address<textarea id="profAddress" rows="2" placeholder="House/Street, Area">${escapeHtml(p.address || '')}</textarea></label>
           <label>City<input id="profCity" value="${escapeHtml(p.city || '')}"></label>
@@ -257,7 +258,9 @@ async function saveProfileDetails() {
       pincode: $('profPin').value.trim(),
       linkedin: $('profLinkedIn').value.trim(),
       github: $('profGitHub').value.trim(),
-      bio: $('profBio').value.trim()
+      bio: $('profBio').value.trim(),
+      cabin: $('profCabin')?.value.trim() || '',
+      availability: $('profAvail')?.value.trim() || ''
     };
     if (STAGED_PROFILE_PHOTO) payload.photo_data = STAGED_PROFILE_PHOTO;
     const res = await api('/api/profile/update', {
@@ -809,11 +812,13 @@ async function saveHealthRecord(apptId, username) {
 // =========================================================
 async function campusMapPage(c) {
   const [locs, paths] = await Promise.all([api('/api/navigation/locations'), api('/api/navigation/paths')]);
-  const minX = Math.min(...locs.map(l => Number(l.x || 0)), -20) - 25;
-  const maxX = Math.max(...locs.map(l => Number(l.x || 0)), 160) + 35;
-  const minY = Math.min(...locs.map(l => Number(l.y || 0)), -40) - 25;
-  const maxY = Math.max(...locs.map(l => Number(l.y || 0)), 120) + 25;
+  const minX = Math.min(...locs.map(l => Number(l.x || 0)), -40) - 25;
+  const maxX = Math.max(...locs.map(l => Number(l.x || 0)), 195) + 40;
+  const minY = Math.min(...locs.map(l => Number(l.y || 0)), -60) - 25;
+  const maxY = Math.max(...locs.map(l => Number(l.y || 0)), 135) + 25;
   const locMap = Object.fromEntries(locs.map(l => [l.code || l.id, l]));
+  const categories = [...new Set(locs.map(l => l.type).filter(Boolean))].sort();
+  const floors = [...new Set(locs.map(l => l.floor).filter(Boolean))].sort();
 
   const linesSvg = paths.map(p => {
     const a = locMap[p.from_code], b = locMap[p.to_code];
@@ -839,10 +844,11 @@ async function campusMapPage(c) {
         <label class="inline-check"><input id="mapAccessible" type="checkbox"> Accessible / Lift-only route</label>
         <button onclick="findCampusRoute()">Get Directions</button>
       </div>
-      <div class="toolbar" style="margin-top:8px">
-        <button class="secondary" onclick="quickMapTo('health')">Medical Room</button>
-        <button class="secondary" onclick="quickMapTo('gate')">Main Gate</button>
-        <button class="secondary" onclick="quickMapTo('library')">Library</button>
+      <div class="toolbar" style="margin-top:10px">
+        <button class="secondary" onclick="quickMapTo('health')">🏥 Medical Room</button>
+        <button class="secondary" onclick="quickMapTo('assembly-point')">🚨 Assembly Point</button>
+        <button class="secondary" onclick="quickMapTo('gate')">🛡️ Main Gate</button>
+        <button class="secondary" onclick="quickMapTo('library')">📚 Library</button>
       </div>
       <div id="mapRouteOut" class="muted">Select start and destination or click any marker on the map.</div></div>
       <div class="campus-map-wrap">
@@ -850,28 +856,77 @@ async function campusMapPage(c) {
         <div id="mapNodeInfo" class="muted" style="margin-top:10px">Click a marker to inspect building, floor, and QR code.</div>
       </div>
     </div>
-    ${ROLE === 'ADMIN' ? `<div class="card"><h3>Admin · Configure Campus Locations</h3><div class="form" style="padding:0;border:0">
-      <input id="mlCode" placeholder="Code (e.g. sports-arena)">
-      <input id="mlName" placeholder="Building / Facility name">
-      <select id="mlType"><option>BUILDING</option><option>LAB</option><option>CLASSROOM</option><option>OFFICE</option><option>LIBRARY</option><option>MEDICAL</option><option>HOSTEL</option><option>CANTEEN</option><option>BUS_STOP</option><option>SPORTS</option></select>
-      <input id="mlBldg" placeholder="Building / Zone">
-      <input id="mlFloor" placeholder="Floor (e.g. Ground, 1)">
-      <input id="mlX" type="number" value="80" placeholder="Map X">
-      <input id="mlY" type="number" value="60" placeholder="Map Y">
-      <input id="mlDesc" class="full" placeholder="Facility description">
-      <button onclick="saveMapLocation()">Add / Update Location</button>
-    </div></div>` : ''}
-    <h3>Configured Campus Locations</h3>
-    <div class="table"><table><thead><tr><th>Name</th><th>Type</th><th>Building</th><th>Floor</th><th>QR</th><th>Description</th>${ROLE === 'ADMIN' ? '<th>Action</th>' : ''}</tr></thead><tbody>${locs.map(l => `<tr><td><b>${escapeHtml(l.name)}</b></td><td>${escapeHtml(l.type)}</td><td>${escapeHtml(l.building)}</td><td>${escapeHtml(l.floor)}</td><td>${escapeHtml(l.qr)}</td><td>${escapeHtml(l.description || '')}</td>${ROLE === 'ADMIN' ? `<td><button class="danger" onclick="deleteMapLocation('${escapeHtml(l.id || l.code)}')">Delete</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
+    ${ROLE === 'ADMIN' ? `<div class="grid" style="margin-bottom:16px">
+      <div class="card"><h3>Admin · Add / Edit Campus Location</h3><div class="form" style="padding:0;border:0">
+        <input id="mlId" type="hidden">
+        <input id="mlCode" placeholder="Code (e.g. sports-arena)">
+        <input id="mlName" placeholder="Building / Facility name">
+        <select id="mlType"><option>ACADEMIC_BLOCK</option><option>DEPARTMENT</option><option>COMPUTER_LAB</option><option>SCIENCE_LAB</option><option>CLASSROOM</option><option>LIBRARY</option><option>AUDITORIUM</option><option>SEMINAR_HALL</option><option>EXAM_DEPT</option><option>PRINCIPAL_OFFICE</option><option>FACULTY_ROOMS</option><option>ADMIN_OFFICE</option><option>CANTEEN</option><option>SPORTS</option><option>PARKING</option><option>HOSTEL</option><option>MEDICAL</option><option>WASHROOM</option><option>ENTRANCE</option><option>EXIT</option><option>EMERGENCY_ASSEMBLY</option><option>BUS_STOP</option></select>
+        <input id="mlBldg" placeholder="Building / Zone">
+        <input id="mlFloor" placeholder="Floor (e.g. Ground, 1, 2)">
+        <input id="mlX" type="number" value="80" placeholder="Diagram X">
+        <input id="mlY" type="number" value="60" placeholder="Diagram Y">
+        <input id="mlLat" placeholder="Surveyed Latitude (optional)">
+        <input id="mlLng" placeholder="Surveyed Longitude (optional)">
+        <select id="mlAcc"><option value="true">Accessible: Yes</option><option value="false">Accessible: No</option></select>
+        <input id="mlDesc" class="full" placeholder="Facility description">
+        <button onclick="saveMapLocation()">Save Location</button>
+      </div></div>
+      <div class="card"><h3>Admin · Connect Map Path</h3><div class="form" style="padding:0;border:0">
+        <select id="mpFrom">${locs.map(l => `<option value="${escapeHtml(l.code)}">${escapeHtml(l.name)}</option>`).join('')}</select>
+        <select id="mpTo">${locs.map((l, i) => `<option value="${escapeHtml(l.code)}" ${i === 1 ? 'selected' : ''}>${escapeHtml(l.name)}</option>`).join('')}</select>
+        <input id="mpMetres" type="number" min="1" value="40" placeholder="Walking distance (m)">
+        <select id="mpMode"><option>WALK</option><option>CORRIDOR</option><option>LIFT</option><option>STAIRS</option></select>
+        <select id="mpAcc"><option value="true">Accessible Path</option><option value="false">Stairs / Non-accessible</option></select>
+        <button onclick="saveMapPath()">Add Route Edge</button>
+      </div></div>
+    </div>` : ''}
+    <div class="toolbar" style="margin-bottom:10px">
+      <input id="mapSearch" placeholder="Search campus location, room, building..." oninput="filterCampusLocations()">
+      <select id="mapCat" onchange="filterCampusLocations()"><option value="">All Categories</option>${categories.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('')}</select>
+      <select id="mapFloor" onchange="filterCampusLocations()"><option value="">All Floors</option>${floors.map(f => `<option value="${escapeHtml(f)}">Floor ${escapeHtml(f)}</option>`).join('')}</select>
+    </div>
+    <h3>Campus Directory (${locs.length} Locations)</h3>
+    <div class="table"><table><thead><tr><th>Name</th><th>Category</th><th>Building</th><th>Floor</th><th>QR</th><th>Description</th>${ROLE === 'ADMIN' ? '<th>Action</th>' : ''}</tr></thead><tbody id="mapLocRows">${locs.map(l => `<tr data-cat="${escapeHtml(l.type)}" data-floor="${escapeHtml(l.floor)}"><td><b>${escapeHtml(l.name)}</b></td><td><span class="badge">${escapeHtml(l.type)}</span></td><td>${escapeHtml(l.building)}</td><td>${escapeHtml(l.floor)}</td><td><code>${escapeHtml(l.qr)}</code></td><td>${escapeHtml(l.description || '')}${l.latitude ? `<br><small class="muted">GPS: ${escapeHtml(l.latitude)}, ${escapeHtml(l.longitude || '')}</small>` : ''}</td>${ROLE === 'ADMIN' ? `<td><div class="toolbar"><button class="secondary" onclick="editMapLocation('${escapeHtml(l.code || l.id)}')">Edit</button><button class="danger" onclick="deleteMapLocation('${escapeHtml(l.id || l.code)}')">Delete</button></div></td>` : ''}</tr>`).join('')}</tbody></table></div>
   `;
   window.__CAMPUS_LOCS = locMap;
+}
+
+function filterCampusLocations() {
+  const q = ($('mapSearch')?.value || '').toLowerCase();
+  const cat = $('mapCat')?.value || '';
+  const fl = $('mapFloor')?.value || '';
+  document.querySelectorAll('#mapLocRows tr').forEach(tr => {
+    const matchQ = !q || tr.innerText.toLowerCase().includes(q);
+    const matchCat = !cat || tr.dataset.cat === cat;
+    const matchFl = !fl || tr.dataset.floor === fl;
+    tr.style.display = (matchQ && matchCat && matchFl) ? '' : 'none';
+  });
+}
+
+function editMapLocation(code) {
+  const n = (window.__CAMPUS_LOCS || {})[code];
+  if (!n) return;
+  if ($('mlId')) $('mlId').value = n.record_id || n.id || '';
+  if ($('mlCode')) $('mlCode').value = n.code || code;
+  if ($('mlName')) $('mlName').value = n.name || '';
+  if ($('mlType')) $('mlType').value = n.type || 'ACADEMIC_BLOCK';
+  if ($('mlBldg')) $('mlBldg').value = n.building || '';
+  if ($('mlFloor')) $('mlFloor').value = n.floor || '';
+  if ($('mlX')) $('mlX').value = n.x || '50';
+  if ($('mlY')) $('mlY').value = n.y || '50';
+  if ($('mlLat')) $('mlLat').value = n.latitude || '';
+  if ($('mlLng')) $('mlLng').value = n.longitude || '';
+  if ($('mlAcc')) $('mlAcc').value = n.accessible || 'true';
+  if ($('mlDesc')) $('mlDesc').value = n.description || '';
+  $('mlName')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function selectMapNode(code) {
   const n = (window.__CAMPUS_LOCS || {})[code];
   if (!n) return;
   if ($('mapTo')) $('mapTo').value = code;
-  if ($('mapNodeInfo')) $('mapNodeInfo').innerHTML = `<b>${escapeHtml(n.name)}</b> · ${escapeHtml(n.building)} (Floor ${escapeHtml(n.floor)}) · QR: <code>${escapeHtml(n.qr)}</code><br>${escapeHtml(n.description || '')}`;
+  if ($('mapNodeInfo')) $('mapNodeInfo').innerHTML = `<b>${escapeHtml(n.name)}</b> · ${escapeHtml(n.building)} (Floor ${escapeHtml(n.floor)}) · Accessible: ${n.accessible === 'false' ? 'No' : 'Yes'} · QR: <code>${escapeHtml(n.qr)}</code><br>${escapeHtml(n.description || '')}`;
 }
 
 function quickMapTo(code) {
@@ -882,7 +937,7 @@ function quickMapTo(code) {
 async function findCampusRoute() {
   try {
     const res = await api(`/api/navigation/route?from=${encodeURIComponent($('mapFrom').value)}&to=${encodeURIComponent($('mapTo').value)}&accessible=${$('mapAccessible').checked}`);
-    $('mapRouteOut').innerHTML = `<div class="gate-message ok"><b>Distance:</b> ${res.distance_metres} m (${res.accessible ? 'Accessible' : 'Standard'})</div><ol>${res.steps.map(s => `<li><b>${escapeHtml(s.name)}</b> (${escapeHtml(s.building)}, Floor ${escapeHtml(s.floor)})${s.travel_mode ? ` — ${escapeHtml(s.travel_mode)} ${escapeHtml(s.from_previous_metres)} m` : ''}</li>`).join('')}</ol>`;
+    $('mapRouteOut').innerHTML = `<div class="gate-message ok"><b>Distance:</b> ~${res.distance_metres} m · ~${res.estimated_walk_minutes || 1} min walk (${res.accessible ? 'Accessible' : 'Standard'})</div><ol>${res.steps.map(s => `<li><b>${escapeHtml(s.name)}</b> (${escapeHtml(s.building)}, Floor ${escapeHtml(s.floor)})${s.travel_mode ? ` — ${escapeHtml(s.travel_mode)} ${escapeHtml(s.from_previous_metres)} m` : ''}</li>`).join('')}</ol>`;
   } catch (e) { $('mapRouteOut').innerHTML = `<div class="gate-message bad">${escapeHtml(e.message)}</div>`; }
 }
 
@@ -891,11 +946,28 @@ async function saveMapLocation() {
     await api('/api/navigation/locations', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        id: $('mlId')?.value || '',
         code: $('mlCode').value, name: $('mlName').value, type: $('mlType').value,
-        building: $('mlBldg').value, floor: $('mlFloor').value, x: $('mlX').value, y: $('mlY').value, description: $('mlDesc').value
+        building: $('mlBldg').value, floor: $('mlFloor').value, x: $('mlX').value, y: $('mlY').value,
+        latitude: $('mlLat')?.value || '', longitude: $('mlLng')?.value || '',
+        accessible: $('mlAcc')?.value || 'true', description: $('mlDesc').value
       })
     });
     toast('Campus location saved', 'ok');
+    show('Campus Map');
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+async function saveMapPath() {
+  try {
+    await api('/api/navigation/paths', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from_code: $('mpFrom').value, to_code: $('mpTo').value,
+        metres: $('mpMetres').value, mode: $('mpMode').value, accessible: $('mpAcc').value
+      })
+    });
+    toast('Campus path added', 'ok');
     show('Campus Map');
   } catch (e) { toast(e.message, 'bad'); }
 }
@@ -1111,8 +1183,17 @@ async function announcementsPage(c) {
       <textarea id="anMsg" class="full" rows="2" placeholder="Announcement message"></textarea>
       <button onclick="publishAnnouncement()">Publish</button>
     </div></div>` : ''}
-    <div class="grid">${rows.slice().reverse().map(a => `<div class="card"><span class="badge">${escapeHtml(a.category)}</span><h3 style="margin:8px 0 4px">${escapeHtml(a.title)}</h3><p>${escapeHtml(a.message)}</p><p class="muted">${escapeHtml(a.published_by)} · ${escapeHtml(a.published_at)}</p></div>`).join('') || '<div class="empty">No campus announcements yet.</div>'}</div>
+    <div class="grid">${rows.slice().reverse().map(a => `<div class="card"><span class="badge">${escapeHtml(a.category)}</span><h3 style="margin:8px 0 4px">${escapeHtml(a.title)}</h3><p>${escapeHtml(a.message)}</p><p class="muted">${escapeHtml(a.published_by)} · ${escapeHtml(a.published_at)}</p>${(ROLE === 'ADMIN' || a.published_by === NAME) ? `<button class="danger" style="margin-top:8px" onclick="deleteAnnouncement('${escapeHtml(a.id)}')">Delete</button>` : ''}</div>`).join('') || '<div class="empty">No campus announcements yet.</div>'}</div>
   `;
+}
+
+async function deleteAnnouncement(id) {
+  if (!confirm('Delete this announcement?')) return;
+  try {
+    await api('/api/announcements?id=' + encodeURIComponent(id), { method: 'DELETE' });
+    toast('Announcement deleted', 'ok');
+    show('Announcements');
+  } catch (e) { toast(e.message, 'bad'); }
 }
 
 async function publishAnnouncement() {
@@ -1216,5 +1297,139 @@ async function reviewPlacementApp(id, status) {
     });
     toast('Application updated to ' + status, 'ok');
     show('Placements');
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+// =========================================================
+// 10. ADMIN GOVERNANCE & FACULTY CONNECT
+// =========================================================
+async function facultyConnectPage(c) {
+  const dir = await api('/api/directory');
+  const faculty = dir.filter(p => String(p.role).toLowerCase() === 'faculty');
+  c.innerHTML = `
+    <div class="hero"><h2>Faculty Connect</h2><p>Faculty profiles, department cabins, office hours, and direct academic queries.</p></div>
+    <div class="toolbar"><input id="fcSearch" placeholder="Search faculty name, department, cabin..." oninput="document.querySelectorAll('.fc-card').forEach(x=>x.hidden=!x.innerText.toLowerCase().includes(this.value.toLowerCase()))"></div>
+    <div class="grid">${faculty.map(f => `
+      <article class="card fc-card">
+        <span class="badge">${escapeHtml(f.department || 'Faculty')}</span>
+        <h3 style="margin:8px 0 4px">${escapeHtml(f.name)}</h3>
+        <p><b>Cabin:</b> ${escapeHtml(f.cabin || 'Academic Block')}</p>
+        <p><b>Availability:</b> ${escapeHtml(f.availability || 'Mon–Fri · Campus Hours')}</p>
+        <p class="muted">${escapeHtml(f.email || '')}</p>
+        <div class="toolbar" style="margin-top:8px">
+          ${f.email ? `<a class="secondary" style="padding:7px 12px;border-radius:999px;text-decoration:none" href="mailto:${escapeHtml(f.email)}">Email</a>` : ''}
+          <button class="secondary" onclick="show('Helpdesk')">Ask Query</button>
+        </div>
+      </article>`).join('') || '<div class="empty">No faculty profiles found.</div>'}</div>
+  `;
+}
+
+async function adminUsersPage(c) {
+  const users = await api('/api/admin/users');
+  const roles = ['STUDENT', 'FACULTY', 'ADMIN', 'HOSTEL_STUDENT', 'HOSTEL_WARDEN', 'HOSTEL_ADMIN', 'EXAM_CONTROLLER', 'HEALTH_DESK', 'LIBRARY', 'SECURITY'];
+  c.innerHTML = `
+    <div class="hero"><h2>User Accounts &amp; Role Permissions</h2><p>Create campus accounts, manage roles, and enable or suspend access.</p></div>
+    <div class="card" style="margin-bottom:16px"><h3>Create Account</h3><div class="form" style="padding:0;border:0">
+      <input id="auName" placeholder="Full Name">
+      <input id="auUser" placeholder="Username">
+      <input id="auEmail" placeholder="Email">
+      <input id="auPass" type="password" placeholder="Password (6+ chars)">
+      <select id="auRole">${roles.map(r => `<option value="${r}">${r}</option>`).join('')}</select>
+      <input id="auDept" placeholder="Department / Course (optional)">
+      <button onclick="adminCreateUser()">Create User</button>
+    </div></div>
+    <div class="table"><table><thead><tr><th>Username</th><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+      ${users.map(u => `<tr>
+        <td><b>${escapeHtml(u.username)}</b></td>
+        <td>${escapeHtml(u.name)}</td>
+        <td>${escapeHtml(u.email || '—')}</td>
+        <td><select id="role_${escapeHtml(u.username)}" onchange="adminUpdateUser('${escapeHtml(u.username)}', this.value, '${escapeHtml(u.active)}')">${roles.map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
+        <td><span class="badge ${u.active === 'false' ? 'bad' : 'ok'}">${u.active === 'false' ? 'DISABLED' : 'ACTIVE'}</span></td>
+        <td><button class="secondary" onclick="adminUpdateUser('${escapeHtml(u.username)}', '${escapeHtml(u.role)}', '${u.active === 'false' ? 'true' : 'false'}')">${u.active === 'false' ? 'Enable' : 'Disable'}</button></td>
+      </tr>`).join('')}
+    </tbody></table></div>
+  `;
+}
+
+async function adminCreateUser() {
+  try {
+    await api('/api/admin/users', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: $('auName').value, username: $('auUser').value, email: $('auEmail').value, password: $('auPass').value, role: $('auRole').value, department: $('auDept').value })
+    });
+    toast('User account created', 'ok');
+    show('User Permissions');
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+async function adminUpdateUser(username, role, active) {
+  try {
+    await api('/api/admin/users', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, role, active })
+    });
+    toast('User permissions updated', 'ok');
+    show('User Permissions');
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+async function adminAnalyticsPage(c) {
+  const a = await api('/api/admin/analytics');
+  c.innerHTML = `
+    <div class="hero"><h2>System Analytics</h2><p>Real-time institutional metrics directly from the Smart Campus 360 database.</p></div>
+    <div class="grid">
+      ${[
+        ['Total Accounts', a.users],
+        ['Students', a.students],
+        ['Faculty', a.faculty],
+        ['Departments', a.departments],
+        ['Courses', a.courses],
+        ['Campus Locations', a.campus_locations],
+        ['Overall Attendance', a.attendance_rate + '%'],
+        ['Open Complaints / Tickets', a.open_tickets],
+        ['Active Library Loans', a.active_loans],
+        ['Placement Drives', a.placement_drives],
+        ['Official Notices', a.announcements],
+        ['Verified Fees Collected', '₹' + Number(a.fee_collected_inr || 0).toLocaleString('en-IN')]
+      ].map(([k, v]) => `<div class="card"><div class="muted">${k}</div><div class="stat">${escapeHtml(v)}</div></div>`).join('')}
+    </div>
+  `;
+}
+
+async function adminSettingsPage(c) {
+  const s = await api('/api/admin/settings');
+  c.innerHTML = `
+    <div class="hero"><h2>System Settings &amp; Diagnostics</h2><p>Configure campus-wide institutional parameters and inspect cloud connectivity.</p></div>
+    <div class="grid">
+      <div class="card"><h3>Campus Configuration</h3><div class="form" style="padding:0;border:0">
+        <label>Campus Name<input id="ssName" value="${escapeHtml(s.campus_name || '')}"></label>
+        <label>Academic Term<input id="ssTerm" value="${escapeHtml(s.academic_term || '')}"></label>
+        <label>Attendance Threshold (%)<input id="ssAtt" type="number" min="50" max="95" value="${escapeHtml(s.attendance_threshold || '75')}"></label>
+        <label>Self Registration<select id="ssReg"><option value="true" ${s.self_registration_enabled !== 'false' ? 'selected' : ''}>Enabled</option><option value="false" ${s.self_registration_enabled === 'false' ? 'selected' : ''}>Disabled</option></select></label>
+        <label class="full">System Banner (optional)<input id="ssBanner" value="${escapeHtml(s.maintenance_banner || '')}" placeholder="Leave blank for normal operation"></label>
+        <button class="full" onclick="saveAdminSettings()">Save System Settings</button>
+      </div></div>
+      <div class="card"><h3>Cloud &amp; Firebase Diagnostics</h3>
+        <p><b>Firebase Auth Verification:</b> <span class="badge ${s.firebase_auth_configured === 'true' ? 'ok' : 'warn'}">${s.firebase_auth_configured === 'true' ? 'CONFIGURED' : 'NOT SET'}</span></p>
+        <p><b>Firebase RTDB Cloud Sync:</b> <span class="badge ${s.cloud_persistence === 'true' ? 'ok' : 'warn'}">${s.cloud_persistence === 'true' ? 'ACTIVE' : 'LOCAL STORAGE ONLY'}</span></p>
+        <p><b>Database Version:</b> ${escapeHtml(s.data_version || '1')}</p>
+        <p class="muted">Last updated by ${escapeHtml(s.updated_by || 'system')} (${escapeHtml(s.updated_at || '—')})</p>
+      </div>
+    </div>
+  `;
+}
+
+async function saveAdminSettings() {
+  try {
+    await api('/api/admin/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        campus_name: $('ssName').value, academic_term: $('ssTerm').value,
+        attendance_threshold: $('ssAtt').value, self_registration_enabled: $('ssReg').value,
+        maintenance_banner: $('ssBanner').value
+      })
+    });
+    toast('System settings saved', 'ok');
+    show('System Settings');
   } catch (e) { toast(e.message, 'bad'); }
 }

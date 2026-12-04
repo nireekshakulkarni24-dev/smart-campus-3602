@@ -4,6 +4,8 @@ import java.util.*;
 
 /**
  * Configurable campus navigation graph backed by database locations and paths.
+ * Uses schematic layout coordinates (x, y) for diagram rendering and optional
+ * surveyed GPS coordinates (latitude, longitude) only when configured by Admin.
  */
 public final class CampusGraph {
     private final Map<String, Map<String, String>> nodes = new LinkedHashMap<>();
@@ -18,38 +20,74 @@ public final class CampusGraph {
     public synchronized void loadDefaults() {
         nodes.clear();
         edges.clear();
-        node("gate", "Main Gate", "BUS_STOP", "Main Campus", "Ground", 0, 0, "QR-GATE", "Campus main entrance and security gate");
-        node("admin", "Admin Office", "OFFICE", "Admin Block", "Ground", 35, 0, "QR-ADMIN-G", "University administration and fee counter");
-        node("library", "Library", "LIBRARY", "Library Block", "Ground", 75, 10, "QR-LIB-G", "Central library and reading hall");
-        node("canteen", "Canteen", "CANTEEN", "Student Center", "Ground", 65, -35, "QR-CAN-G", "Campus dining and student commons");
-        node("a-g", "Block A Lobby", "BUILDING", "Block A", "Ground", 35, 45, "QR-A-G", "Computer Science & Engineering block entrance");
-        node("a-1", "Computer Lab 1", "LAB", "Block A", "1", 45, 80, "QR-A-1", "First floor computing laboratory (201)");
-        node("a-2", "Classroom A201", "CLASSROOM", "Block A", "2", 55, 115, "QR-A-2", "Second floor smart lecture room");
-        node("a-wc", "Washroom A1", "WASHROOM", "Block A", "1", 15, 80, "QR-A-WC", "Accessible restroom on Block A floor 1");
-        node("b-g", "Block B Lobby", "BUILDING", "Block B", "Ground", 105, 55, "QR-B-G", "Seminar & medical block entrance");
-        node("b-1", "Seminar Hall", "CLASSROOM", "Block B", "1", 125, 90, "QR-B-1", "200-seat auditorium and event venue");
-        node("health", "Health Desk & Medical Room", "MEDICAL", "Block B", "Ground", 95, 35, "QR-HEALTH-G", "Campus clinic and medical consultation desk");
-        node("hostel", "Student Hostels", "HOSTEL", "Hostel Zone", "Ground", 155, -25, "QR-HOSTEL-G", "Boys and Girls residence blocks");
-        node("bus", "East Bus Stop", "BUS_STOP", "East Campus", "Ground", 145, 5, "QR-BUS-E", "Campus shuttle and city bus bay");
 
+        // Entrance, Exits & Transport
+        node("gate", "Main Gate (Entrance & Security)", "ENTRANCE", "Main Campus", "Ground", 10, 0, "QR-GATE", "Primary campus entrance, ID check & 24/7 security office", "true", "");
+        node("east-exit", "East Campus Exit", "EXIT", "East Campus", "Ground", 190, 15, "QR-EXIT-E", "East pedestrian & vehicle exit gate", "true", "");
+        node("parking", "Main Parking Area", "PARKING", "West Zone", "Ground", -25, -20, "QR-PARK-W", "Student & visitor two-wheeler / four-wheeler parking", "true", "");
+        node("bus", "East Bus Stop", "BUS_STOP", "East Campus", "Ground", 165, -5, "QR-BUS-E", "Campus shuttle and city bus bay", "true", "");
+
+        // Administrative & Governance
+        node("admin", "Administrative Office", "ADMIN_OFFICE", "Admin Block", "Ground", 45, 0, "QR-ADMIN-G", "University administration, admissions and fee counter", "true", "");
+        node("principal", "Principal Office", "PRINCIPAL_OFFICE", "Admin Block", "1", 45, 28, "QR-PRIN-1", "Office of the Principal & Executive Boardroom", "true", "");
+        node("exam-dept", "Examination Department", "EXAM_DEPT", "Admin Block", "1", 72, 28, "QR-EXAM-1", "Controller of Examinations, hall tickets & grade sheets", "true", "");
+
+        // Academic Blocks, Departments & Faculty Rooms
+        node("a-g", "Academic Block A (CS & Engg)", "ACADEMIC_BLOCK", "Block A", "Ground", 45, 65, "QR-A-G", "Academic Block A entrance & department notice lobby", "true", "");
+        node("dept-cs", "CS Department Building Wing", "DEPARTMENT", "Block A", "1", 20, 95, "QR-DEPT-CS", "Department of Computer Science & Data Science office", "true", "");
+        node("a-1", "Computer Lab 1", "COMPUTER_LAB", "Block A", "1", 50, 95, "QR-A-1", "First floor computing laboratory (Room 201)", "true", "");
+        node("a-2", "Classroom A201", "CLASSROOM", "Block A", "2", 50, 128, "QR-A-2", "Second floor smart lecture room", "true", "");
+        node("faculty-rooms", "Faculty Cabins & Rooms", "FACULTY_ROOMS", "Block A", "2", 80, 128, "QR-FAC-2", "Faculty consultation cabins & staff rooms", "true", "");
+        node("a-wc", "Washroom Block A", "WASHROOM", "Block A", "1", 15, 65, "QR-A-WC", "Accessible restroom on Block A", "true", "");
+
+        // Block B: Auditorium, Seminar Hall & Medical
+        node("b-g", "Academic Block B", "ACADEMIC_BLOCK", "Block B", "Ground", 115, 65, "QR-B-G", "Block B lobby — Auditorium, Seminar & Medical wing", "true", "");
+        node("auditorium", "Main Auditorium", "AUDITORIUM", "Block B", "Ground", 145, 78, "QR-AUD-G", "Central university auditorium for convocation & fests", "true", "");
+        node("b-1", "Seminar Hall", "SEMINAR_HALL", "Block B", "1", 130, 108, "QR-B-1", "200-seat seminar hall and technical event venue", "true", "");
+        node("health", "Medical Room & Health Desk", "MEDICAL", "Block B", "Ground", 105, 40, "QR-HEALTH-G", "Campus clinic, first-aid & medical consultation desk", "true", "EMERGENCY");
+
+        // Block C: Science Labs & Library
+        node("library", "Central Library", "LIBRARY", "Library Block", "Ground", 85, 5, "QR-LIB-G", "Central library, digital catalog & reading hall", "true", "");
+        node("sci-lab", "Science & Physics Laboratories", "SCIENCE_LAB", "Block C", "1", 105, 130, "QR-SCI-1", "Applied Physics, Chemistry & Electronics laboratories", "true", "");
+
+        // Student Life, Hostels & Emergency Assembly
+        node("canteen", "Campus Canteen", "CANTEEN", "Student Center", "Ground", 75, -35, "QR-CAN-G", "Campus dining hall and student commons", "true", "");
+        node("hostel", "Hostel Buildings (Boys & Girls)", "HOSTEL", "Hostel Zone", "Ground", 175, -35, "QR-HOSTEL-G", "Boys and Girls student residence blocks", "true", "");
+        node("sports", "Sports Ground", "SPORTS", "South Campus", "Ground", 125, -55, "QR-SPORT-G", "Main cricket, football & athletics ground", "true", "");
+        node("assembly-point", "Emergency Assembly Point", "EMERGENCY_ASSEMBLY", "Central Lawn", "Ground", 10, 40, "QR-ASSM-G", "Designated open-air emergency evacuation assembly area", "true", "EMERGENCY");
+
+        // Edges (schematic walking distances in metres)
         edge("e1", "gate", "admin", 35, true, "WALK");
-        edge("e2", "admin", "library", 42, true, "WALK");
-        edge("e3", "library", "bus", 72, true, "WALK");
-        edge("e4", "admin", "canteen", 48, true, "WALK");
-        edge("e5", "canteen", "a-g", 88, true, "WALK");
-        edge("e6", "admin", "a-g", 48, true, "WALK");
-        edge("e7", "a-g", "b-g", 72, true, "WALK");
-        edge("e8", "b-g", "bus", 62, true, "WALK");
-        edge("e9", "a-g", "a-1", 38, false, "STAIRS");
-        edge("e10", "a-g", "a-1", 48, true, "LIFT");
-        edge("e11", "a-1", "a-2", 36, false, "STAIRS");
-        edge("e12", "a-1", "a-2", 46, true, "LIFT");
-        edge("e13", "a-1", "a-wc", 30, true, "CORRIDOR");
-        edge("e14", "b-g", "b-1", 42, false, "STAIRS");
-        edge("e15", "b-g", "b-1", 55, true, "LIFT");
-        edge("e16", "b-g", "health", 24, true, "CORRIDOR");
-        edge("e17", "bus", "hostel", 45, true, "WALK");
-        edge("e18", "canteen", "hostel", 92, true, "WALK");
+        edge("e2", "gate", "parking", 35, true, "WALK");
+        edge("e3", "gate", "assembly-point", 40, true, "WALK");
+        edge("e4", "admin", "library", 42, true, "WALK");
+        edge("e5", "admin", "principal", 18, false, "STAIRS");
+        edge("e6", "admin", "principal", 24, true, "LIFT");
+        edge("e7", "principal", "exam-dept", 22, true, "CORRIDOR");
+        edge("e8", "library", "bus", 80, true, "WALK");
+        edge("e9", "bus", "east-exit", 28, true, "WALK");
+        edge("e10", "admin", "canteen", 48, true, "WALK");
+        edge("e11", "canteen", "a-g", 95, true, "WALK");
+        edge("e12", "admin", "a-g", 65, true, "WALK");
+        edge("e13", "assembly-point", "a-g", 38, true, "WALK");
+        edge("e14", "a-g", "b-g", 70, true, "WALK");
+        edge("e15", "b-g", "bus", 75, true, "WALK");
+        edge("e16", "a-g", "a-1", 32, false, "STAIRS");
+        edge("e17", "a-g", "a-1", 40, true, "LIFT");
+        edge("e18", "a-1", "dept-cs", 28, true, "CORRIDOR");
+        edge("e19", "a-1", "a-2", 32, false, "STAIRS");
+        edge("e20", "a-1", "a-2", 40, true, "LIFT");
+        edge("e21", "a-2", "faculty-rooms", 26, true, "CORRIDOR");
+        edge("e22", "a-g", "a-wc", 24, true, "CORRIDOR");
+        edge("e23", "b-g", "b-1", 42, false, "STAIRS");
+        edge("e24", "b-g", "b-1", 52, true, "LIFT");
+        edge("e25", "b-g", "auditorium", 32, true, "WALK");
+        edge("e26", "b-g", "health", 25, true, "CORRIDOR");
+        edge("e27", "b-1", "sci-lab", 35, true, "CORRIDOR");
+        edge("e28", "bus", "hostel", 42, true, "WALK");
+        edge("e29", "canteen", "hostel", 98, true, "WALK");
+        edge("e30", "canteen", "sports", 52, true, "WALK");
+        edge("e31", "sports", "hostel", 55, true, "WALK");
     }
 
     public synchronized void reload(List<Map<String, String>> locations, List<Map<String, String>> paths) {
@@ -65,6 +103,8 @@ public final class CampusGraph {
             Map<String, String> n = new LinkedHashMap<>(loc);
             n.put("id", code);
             n.put("record_id", loc.getOrDefault("id", code));
+            n.putIfAbsent("accessible", "true");
+            n.putIfAbsent("emergency_tag", "");
             nodes.put(code, n);
         }
         if (paths != null) {
@@ -109,7 +149,7 @@ public final class CampusGraph {
         return out;
     }
 
-    private void node(String id, String name, String type, String building, String floor, int x, int y, String qr, String description) {
+    private void node(String id, String name, String type, String building, String floor, int x, int y, String qr, String description, String accessible, String emergencyTag) {
         Map<String, String> n = new LinkedHashMap<>();
         n.put("id", id);
         n.put("code", id);
@@ -121,6 +161,8 @@ public final class CampusGraph {
         n.put("y", String.valueOf(y));
         n.put("qr", qr);
         n.put("description", description);
+        n.put("accessible", accessible);
+        n.put("emergency_tag", emergencyTag);
         nodes.put(id, n);
     }
 
@@ -133,8 +175,18 @@ public final class CampusGraph {
         String s = q == null ? "" : q.toLowerCase(Locale.ROOT);
         return nodes.values().stream()
                 .filter(n -> (n.getOrDefault("name", "") + " " + n.getOrDefault("type", "") + " "
-                        + n.getOrDefault("building", "") + " " + n.getOrDefault("description", ""))
+                        + n.getOrDefault("building", "") + " " + n.getOrDefault("floor", "") + " "
+                        + n.getOrDefault("description", "") + " " + n.getOrDefault("emergency_tag", ""))
                         .toLowerCase(Locale.ROOT).contains(s))
+                .map(LinkedHashMap::new)
+                .map(m -> (Map<String, String>) m)
+                .toList();
+    }
+
+    public synchronized List<Map<String, String>> emergencyShortcuts() {
+        return nodes.values().stream()
+                .filter(n -> "EMERGENCY".equalsIgnoreCase(n.getOrDefault("emergency_tag", ""))
+                        || Set.of("MEDICAL", "EMERGENCY_ASSEMBLY", "ENTRANCE", "EXIT").contains(n.getOrDefault("type", "").toUpperCase(Locale.ROOT)))
                 .map(LinkedHashMap::new)
                 .map(m -> (Map<String, String>) m)
                 .toList();
@@ -171,6 +223,7 @@ public final class CampusGraph {
         if (from.equals(to)) {
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("distance_metres", 0L);
+            r.put("estimated_walk_minutes", 0L);
             r.put("accessible", accessible);
             Map<String, String> single = new LinkedHashMap<>(nodes.get(from));
             single.put("step", "1");
@@ -226,8 +279,10 @@ public final class CampusGraph {
             }
             path.add(n);
         }
+        long dist = Math.round(d.get(to));
         Map<String, Object> r = new LinkedHashMap<>();
-        r.put("distance_metres", Math.round(d.get(to)));
+        r.put("distance_metres", dist);
+        r.put("estimated_walk_minutes", Math.max(1L, Math.round(dist / 75.0)));
         r.put("accessible", accessible);
         r.put("steps", path);
         return r;

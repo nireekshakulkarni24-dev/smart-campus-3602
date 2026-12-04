@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins { id 'com.android.application' }
 
 def configuredBackendUrl = (
@@ -8,9 +10,19 @@ def configuredBackendUrl = (
         ?: 'https://smartcampus360-api.onrender.com'
 ).toString().trim()
 
+def googleServicesApiKey = ''
+def gsFile = file('google-services.json')
+if (gsFile.exists()) {
+    try {
+        def gsJson = new JsonSlurper().parse(gsFile)
+        googleServicesApiKey = gsJson?.client?.getAt(0)?.api_key?.getAt(0)?.current_key?.toString()?.trim() ?: ''
+    } catch (Exception ignored) {}
+}
+
 def configuredFirebaseKey = (
     project.findProperty('SMARTCAMPUS_FIREBASE_API_KEY')
         ?: System.getenv('SMARTCAMPUS_FIREBASE_API_KEY')
+        ?: googleServicesApiKey
         ?: ''
 ).toString().trim()
 
@@ -27,9 +39,9 @@ android {
     defaultConfig {
         applicationId 'com.smartcampus.mobile'
         minSdk 23
-        targetSdk 28
-        versionCode 2
-        versionName '2.0.0'
+        targetSdk 34
+        versionCode 3
+        versionName '3.0.0'
         buildConfigField 'String', 'BACKEND_BASE_URL', "\"${configuredBackendUrl.replace('"', '\\"')}\""
         buildConfigField 'String', 'API_BASE_URL', "\"${configuredBackendUrl.replace('"', '\\"')}\""
         buildConfigField 'String', 'FIREBASE_API_KEY', "\"${configuredFirebaseKey.replace('"', '\\"')}\""
