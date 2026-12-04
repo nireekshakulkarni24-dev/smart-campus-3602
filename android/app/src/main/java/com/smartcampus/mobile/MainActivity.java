@@ -481,6 +481,17 @@ public class MainActivity extends Activity {
             addFloatingTab("navigate", "Map", R.drawable.ic_building);
             addFloatingTab("queries", "Queries", R.drawable.ic_sparkles);
             addFloatingTab("connect", "People", R.drawable.ic_nav_connect);
+        } else if ("LIBRARY".equals(userRole)) {
+            addFloatingTab("home", "Home", R.drawable.ic_nav_grid);
+            addFloatingTab("library", "Library", R.drawable.ic_book);
+            addFloatingTab("navigate", "Map", R.drawable.ic_building);
+            addFloatingTab("connect", "Directory", R.drawable.ic_nav_connect);
+        } else if ("HOSTEL_WARDEN".equals(userRole) || "HOSTEL_ADMIN".equals(userRole)) {
+            addFloatingTab("home", "Home", R.drawable.ic_nav_grid);
+            addFloatingTab("hostel", "Hostel", R.drawable.ic_building);
+            addFloatingTab("navigate", "Map", R.drawable.ic_nav_academics);
+            addFloatingTab("queries", "Complaints", R.drawable.ic_wrench);
+            addFloatingTab("connect", "Directory", R.drawable.ic_nav_connect);
         } else {
             addFloatingTab("home", "Home", R.drawable.ic_nav_grid);
             addFloatingTab("academics", "Study", R.drawable.ic_nav_academics);
@@ -578,6 +589,12 @@ public class MainActivity extends Activity {
         } else if ("queries".equals(currentTab)) {
             mainContentArea.addView(createPageHeader("Student Queries"));
             CampusFeatureScreens.renderComplaintsAndHelpdesk(this, api, mainContentArea, userRole, this::refreshCurrentTab);
+        } else if ("library".equals(currentTab)) {
+            mainContentArea.addView(createPageHeader("Library Desk"));
+            CampusFeatureScreens.renderLibraryWithLoans(this, api, mainContentArea, userRole, this::refreshCurrentTab);
+        } else if ("hostel".equals(currentTab)) {
+            mainContentArea.addView(createPageHeader("Hostel Management"));
+            MobileModules.renderHostelPortal(this, api, mainContentArea, userRole, this::refreshCurrentTab);
         }
         UIHelper.fadeIn(mainContentArea);
     }
@@ -706,6 +723,30 @@ public class MainActivity extends Activity {
             b1.setTextSize(12);
             b1.setLayoutParams(blp);
             b1.setOnClickListener(v -> openMobileSection("Attendance Manager", "Record student class attendance", () -> CampusFeatureScreens.renderAttendanceManager(this, api, mainContentArea, userRole, () -> openMobileSection("Attendance Manager", "Record student class attendance", () -> CampusFeatureScreens.renderAttendanceManager(this, api, mainContentArea, userRole, null)))));
+            quickPills.addView(b1);
+
+            Button b2 = UIHelper.createPrimaryButton(this, "Notice Board", MuiTheme.Palette.BLUE_MAIN);
+            b2.setTextSize(12);
+            b2.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            b2.setOnClickListener(v -> showNoticeBoardSection());
+            quickPills.addView(b2);
+        } else if ("LIBRARY".equals(userRole)) {
+            Button b1 = UIHelper.createTonalButton(this, "Book Catalog & Loans", Color.WHITE, MuiTheme.Palette.BLUE_DARK);
+            b1.setTextSize(12);
+            b1.setLayoutParams(blp);
+            b1.setOnClickListener(v -> switchTab("library"));
+            quickPills.addView(b1);
+
+            Button b2 = UIHelper.createPrimaryButton(this, "Emergency", MuiTheme.Palette.ERROR);
+            b2.setTextSize(12);
+            b2.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            b2.setOnClickListener(v -> showEmergencySection());
+            quickPills.addView(b2);
+        } else if ("HOSTEL_WARDEN".equals(userRole) || "HOSTEL_ADMIN".equals(userRole)) {
+            Button b1 = UIHelper.createTonalButton(this, "Hostel Portal", Color.WHITE, MuiTheme.Palette.BLUE_DARK);
+            b1.setTextSize(12);
+            b1.setLayoutParams(blp);
+            b1.setOnClickListener(v -> switchTab("hostel"));
             quickPills.addView(b1);
 
             Button b2 = UIHelper.createPrimaryButton(this, "Notice Board", MuiTheme.Palette.BLUE_MAIN);
@@ -843,6 +884,64 @@ public class MainActivity extends Activity {
                 }
                 @Override public void onError(String err) {}
             });
+        } else if ("LIBRARY".equals(userRole)) {
+            leftCard.addView(UIHelper.createOverline(this, "BOOK CATALOG", MuiTheme.accentText(this)));
+            TextView lVal = UIHelper.createTitle(this, "—", 22);
+            lVal.setTextColor(MuiTheme.Palette.BLUE_MAIN);
+            lVal.setPadding(0, UIHelper.dp(this, 6), 0, 0);
+            leftCard.addView(lVal);
+            leftCard.setOnClickListener(v -> switchTab("library"));
+
+            rightCard.addView(UIHelper.createOverline(this, "ISSUED LOANS", MuiTheme.muted(this)));
+            TextView rVal = UIHelper.createTitle(this, "—", 22);
+            rVal.setPadding(0, UIHelper.dp(this, 6), 0, 0);
+            rightCard.addView(rVal);
+            rightCard.setOnClickListener(v -> switchTab("library"));
+
+            api.get("/api/data?table=books", new ApiClient.Callback() {
+                @Override public void onSuccess(String res) {
+                    try { lVal.setText(new JSONArray(res).length() + " Books"); } catch (Exception ignored) {}
+                }
+                @Override public void onError(String err) {}
+            });
+            api.get("/api/loans", new ApiClient.Callback() {
+                @Override public void onSuccess(String res) {
+                    try {
+                        JSONArray arr = new JSONArray(res);
+                        int active = 0;
+                        for (int i = 0; i < arr.length(); i++) {
+                            if (!"Returned".equalsIgnoreCase(arr.getJSONObject(i).optString("status"))) active++;
+                        }
+                        rVal.setText(active + " Active");
+                    } catch (Exception ignored) {}
+                }
+                @Override public void onError(String err) {}
+            });
+        } else if ("HOSTEL_WARDEN".equals(userRole) || "HOSTEL_ADMIN".equals(userRole)) {
+            leftCard.addView(UIHelper.createOverline(this, "HOSTEL BEDS", MuiTheme.accentText(this)));
+            TextView lVal = UIHelper.createTitle(this, "—", 22);
+            lVal.setTextColor(MuiTheme.Palette.BLUE_MAIN);
+            lVal.setPadding(0, UIHelper.dp(this, 6), 0, 0);
+            leftCard.addView(lVal);
+            leftCard.setOnClickListener(v -> switchTab("hostel"));
+
+            rightCard.addView(UIHelper.createOverline(this, "HOSTEL DESK", MuiTheme.muted(this)));
+            TextView rVal = UIHelper.createTitle(this, "Active", 20);
+            rVal.setPadding(0, UIHelper.dp(this, 6), 0, 0);
+            rightCard.addView(rVal);
+            rightCard.setOnClickListener(v -> switchTab("queries"));
+
+            api.get("/api/hostel/rooms", new ApiClient.Callback() {
+                @Override public void onSuccess(String res) {
+                    try {
+                        JSONArray arr = new JSONArray(res);
+                        int free = 0;
+                        for (int i = 0; i < arr.length(); i++) free += arr.getJSONObject(i).optInt("available_beds", 0);
+                        lVal.setText(free + " Free");
+                    } catch (Exception ignored) {}
+                }
+                @Override public void onError(String err) {}
+            });
         } else {
             leftCard.addView(UIHelper.createOverline(this, userRole.startsWith("HOSTEL_") ? "HOSTEL BEDS" : "ATTENDANCE", MuiTheme.accentText(this)));
             TextView attVal = UIHelper.createTitle(this, "—", 22);
@@ -968,7 +1067,29 @@ public class MainActivity extends Activity {
             );
         }
 
-        // STUDENT (and Hostel/Specialized roles)
+        if ("LIBRARY".equals(userRole)) {
+            return Arrays.asList(
+                new HubModule(R.drawable.ic_book, bBg, bFg, "Library Management", "Book catalog, loans & returns", v -> switchTab("library")),
+                new HubModule(R.drawable.ic_building, bBg, bFg, "Campus Navigation", "Interactive map, search & accessible routes", v -> switchTab("navigate")),
+                new HubModule(R.drawable.ic_sparkles, bBg, bFg, "AI Campus Assistant", "Ask about books, timings & facilities", v -> showCopilotDialog()),
+                new HubModule(R.drawable.ic_nav_connect, sBg, sFg, "Campus Directory", "Student & faculty directory", v -> switchTab("connect")),
+                new HubModule(R.drawable.ic_check_circle, eBg, eFg, "Emergency Assistance", "24/7 contacts, clinic & assembly routes", v -> showEmergencySection())
+            );
+        }
+
+        if ("HOSTEL_WARDEN".equals(userRole) || "HOSTEL_ADMIN".equals(userRole)) {
+            return Arrays.asList(
+                new HubModule(R.drawable.ic_building, gBg, gFg, "Hostel Portal", "Rooms, attendance, outpass & visitors", v -> switchTab("hostel")),
+                new HubModule(R.drawable.ic_wrench, gBg, gFg, "Complaints & Helpdesk", "Hostel maintenance & student issues", v -> switchTab("queries")),
+                new HubModule(R.drawable.ic_sparkles, bBg, bFg, "Notice Board", "Official university & hostel announcements", v -> showNoticeBoardSection()),
+                new HubModule(R.drawable.ic_building, bBg, bFg, "Campus Navigation", "Interactive map & emergency routes", v -> switchTab("navigate")),
+                new HubModule(R.drawable.ic_nav_connect, sBg, sFg, "Campus Directory", "Student & faculty contact profiles", v -> switchTab("connect")),
+                new HubModule(R.drawable.ic_sparkles, bBg, bFg, "AI Campus Assistant", "Ask Copilot anything", v -> showCopilotDialog()),
+                new HubModule(R.drawable.ic_check_circle, eBg, eFg, "Emergency Assistance", "24/7 contacts, clinic & assembly routes", v -> showEmergencySection())
+            );
+        }
+
+        // STUDENT (and Hostel Student / General roles)
         return Arrays.asList(
             new HubModule(R.drawable.ic_building, bBg, bFg, "Campus Navigation", "Interactive map, search & accessible routes", v -> switchTab("navigate")),
             new HubModule(R.drawable.ic_sparkles, bBg, bFg, "AI Campus Assistant", "Ask about classes, faculty, exams & campus", v -> showCopilotDialog()),

@@ -1068,8 +1068,33 @@ public final class CampusFeatureScreens {
         LinearLayout diagCard = UIHelper.createCard(act);
         diagCard.addView(UIHelper.createTitle(act, "Admin Diagnostics & Cloud Status", 16));
         TextView diagTv = UIHelper.createSubtitle(act, "Loading cloud diagnostics...", 12);
-        diagTv.setPadding(0, UIHelper.dp(act, 6), 0, 0);
+        diagTv.setPadding(0, UIHelper.dp(act, 6), 0, UIHelper.dp(act, 10));
         diagCard.addView(diagTv);
+
+        Button testSyncBtn = UIHelper.createTonalButton(act, "Test Firebase Cloud DB (Read/Write)", MuiTheme.skySoft(act), MuiTheme.accentText(act));
+        TextView probeTv = UIHelper.createSubtitle(act, "", 12);
+        probeTv.setPadding(0, UIHelper.dp(act, 8), 0, 0);
+        testSyncBtn.setOnClickListener(v -> {
+            testSyncBtn.setEnabled(false);
+            probeTv.setText("Testing Firebase RTDB OAuth2 write & read...");
+            api.post("/api/admin/cloud-sync", "{}", new ApiClient.Callback() {
+                @Override public void onSuccess(String res) {
+                    testSyncBtn.setEnabled(true);
+                    try {
+                        JSONObject j = new JSONObject(res);
+                        probeTv.setText("Verified: " + j.optString("message", "Firebase RTDB read/write succeeded."));
+                        probeTv.setTextColor(MuiTheme.Palette.SUCCESS);
+                    } catch (Exception ignored) { probeTv.setText(res); }
+                }
+                @Override public void onError(String err) {
+                    testSyncBtn.setEnabled(true);
+                    probeTv.setText("Cloud Sync Check Failed: " + err);
+                    probeTv.setTextColor(MuiTheme.Palette.ERROR);
+                }
+            });
+        });
+        diagCard.addView(testSyncBtn);
+        diagCard.addView(probeTv);
         container.addView(diagCard);
 
         api.get("/api/admin/settings", new ApiClient.Callback() {
@@ -1080,10 +1105,13 @@ public final class CampusFeatureScreens {
                     termF.setText(s.optString("academic_term", ""));
                     attF.setText(s.optString("attendance_threshold", "75"));
                     bannerF.setText(s.optString("maintenance_banner", ""));
+                    boolean cloudOk = "true".equals(s.optString("cloud_persistence"));
+                    String reason = s.optString("cloud_sync_reason", "");
                     diagTv.setText(
                         "Backend Endpoint: " + api.getServerUrl() + "\n"
                         + "Firebase Auth: " + ("true".equals(s.optString("firebase_auth_configured")) ? "Configured" : "Not configured") + "\n"
-                        + "Firebase RTDB Sync: " + ("true".equals(s.optString("cloud_persistence")) ? "Active" : "Local DB only") + "\n"
+                        + "Firebase RTDB Sync: " + (cloudOk ? "Configured" : "Not configured (Local DB only)") + "\n"
+                        + (reason.isEmpty() ? "" : "Cloud Sync Detail: " + reason + "\n")
                         + "DB Version: " + s.optString("data_version", "1")
                     );
                 } catch (Exception ignored) {}

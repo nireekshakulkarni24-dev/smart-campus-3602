@@ -19,6 +19,8 @@ public final class CloudSyncStore {
     private static volatile String cachedClientEmail = null;
     private static volatile PrivateKey cachedPrivateKey = null;
     private static volatile String lastSyncError = "";
+    private static volatile boolean lastLoadSuccess = false;
+    private static volatile boolean lastSaveSuccess = false;
 
     private CloudSyncStore() {}
 
@@ -28,15 +30,34 @@ public final class CloudSyncStore {
         return u.trim().replaceAll("/+$", "");
     }
 
+    private static String decodeServiceAccountValue(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String trimmed = raw.trim();
+        if ((trimmed.startsWith("\"") && trimmed.endsWith("\""))
+                || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
+        }
+        if (trimmed.startsWith("{")) {
+            return trimmed;
+        }
+        try {
+            return new String(Base64.getMimeDecoder().decode(trimmed), StandardCharsets.UTF_8);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private static String serviceAccountJson() {
         String b64 = System.getenv("FIREBASE_SERVICE_ACCOUNT_B64");
         if (b64 != null && !b64.isBlank()) {
-            try {
-                return new String(Base64.getDecoder().decode(b64.trim()), StandardCharsets.UTF_8);
-            } catch (Exception ignored) {}
+            String decoded = decodeServiceAccountValue(b64);
+            if (decoded != null && !decoded.isBlank()) return decoded;
         }
         String raw = System.getenv("FIREBASE_SERVICE_ACCOUNT_JSON");
-        if (raw != null && !raw.isBlank()) return raw.trim();
+        if (raw != null && !raw.isBlank()) {
+            String decoded = decodeServiceAccountValue(raw);
+            if (decoded != null && !decoded.isBlank()) return decoded;
+        }
         String filePath = System.getenv("FIREBASE_SERVICE_ACCOUNT_FILE");
         if (filePath != null && !filePath.isBlank()) {
             try {
@@ -46,12 +67,49 @@ public final class CloudSyncStore {
         return null;
     }
 
+    public static String diagnosticReason() {
+        if (rtdbUrl() == null) return "FIREBASE_RTDB_URL environment variable is not set.";
+        String b64 = System.getenv("FIREBASE_SERVICE_ACCOUNT_B64");
+        String raw = System.getenv("FIREBASE_SERVICE_ACCOUNT_JSON");
+        String filePath = System.getenv("FIREBASE_SERVICE_ACCOUNT_FILE");
+        boolean anyProvided = (b64 != null && !b64.isBlank())
+                || (raw != null && !raw.isBlank())
+                || (filePath != null && !filePath.isBlank());
+        if (!anyProvided) {
+            return "FIREBASE_SERVICE_ACCOUNT_B64 is not set in the server environment.";
+        }
+        String json = serviceAccountJson();
+        if (json == null || json.isBlank()) {
+            return "FIREBASE_SERVICE_ACCOUNT_B64 could not be decoded as Base64 or JSON.";
+        }
+        String email = JsonUtil.val(json, "client_email");
+        String pem = JsonUtil.val(json, "private_key");
+        if (email.isBlank() || pem.isBlank()) {
+            return "Service account JSON is missing client_email or private_key.";
+        }
+        if (!lastSyncError.isBlank()) {
+            return lastSyncError;
+        }
+        return "Configured";
+    }
+
     public static boolean isConfigured() {
-        return rtdbUrl() != null && serviceAccountJson() != null;
+        if (rtdbUrl() == null) return false;
+        String json = serviceAccountJson();
+        if (json == null || json.isBlank()) return false;
+        return !JsonUtil.val(json, "client_email").isBlank() && !JsonUtil.val(json, "private_key").isBlank();
     }
 
     public static String lastError() {
         return lastSyncError;
+    }
+
+    public static boolean isLastLoadOk() {
+        return lastLoadSuccess;
+    }
+
+    public static boolean isLastSaveOk() {
+        return lastSaveSuccess;
     }
 
     private static synchronized void ensureKeyLoaded() throws Exception {
@@ -145,6 +203,7 @@ public final class CloudSyncStore {
             String rawText = new String(Base64.getDecoder().decode(payloadB64), StandardCharsets.UTF_8);
             if (rawText.isBlank()) return null;
             lastSyncError = "";
+            lastLoadSuccess = true;
             return Arrays.asList(rawText.split("\n", -1));
         } catch (Exception ex) {
             lastSyncError = ex.getMessage() == null ? "Cloud load failed" : ex.getMessage();
@@ -175,15 +234,86 @@ public final class CloudSyncStore {
             int code = conn.getResponseCode();
             if (code >= 200 && code < 300) {
                 lastSyncError = "";
+                lastSaveSuccess = true;
             } else {
+                lastSaveSuccess = false;
                 InputStream err = conn.getErrorStream();
                 lastSyncError = "HTTP " + code + (err == null ? "" : ": " + new String(err.readAllBytes(), StandardCharsets.UTF_8));
                 System.err.println("[CloudSyncStore] saveLines warning: " + lastSyncError);
             }
             conn.disconnect();
         } catch (Exception ex) {
+            lastSaveSuccess = false;
             lastSyncError = ex.getMessage() == null ? "Cloud save failed" : ex.getMessage();
             System.err.println("[CloudSyncStore] saveLines warning: " + lastSyncError);
+        }
+    }
+
+    /**
+     * Verifies real OAuth2 token acquisition + Firebase RTDB PUT & GET round-trip.
+     */
+    public static Map<String, String> testReadWrite() {
+        Map<String, String> out = new LinkedHashMap<>();
+        boolean configured = isConfigured();
+        out.put("configured", String.valueOf(configured));
+        out.put("rtdb_url", rtdbUrl() == null ? "" : rtdbUrl());
+        if (!configured) {
+            out.put("ok", "false");
+            out.put("rtdb_roundtrip", "false");
+            out.put("reason", diagnosticReason());
+            out.put("message", diagnosticReason());
+            return out;
+        }
+        try {
+            String tok = accessToken();
+            String probeId = UUID.randomUUID().toString();
+            String writeUrl = rtdbUrl() + "/smartcampus_healthcheck.json?access_token=" + URLEncoder.encode(tok, StandardCharsets.UTF_8);
+            String payload = "{\"probe\":\"" + probeId + "\",\"checked_at\":\"" + JsonUtil.escape(Instant.now().toString()) + "\"}";
+
+            HttpURLConnection putConn = (HttpURLConnection) new URL(writeUrl).openConnection();
+            putConn.setRequestMethod("PUT");
+            putConn.setConnectTimeout(10000);
+            putConn.setReadTimeout(12000);
+            putConn.setDoOutput(true);
+            putConn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            try (OutputStream os = putConn.getOutputStream()) {
+                os.write(payload.getBytes(StandardCharsets.UTF_8));
+            }
+            int putCode = putConn.getResponseCode();
+            String putErr = putCode >= 200 && putCode < 300 ? "" : new String(
+                    (putConn.getErrorStream() != null ? putConn.getErrorStream() : InputStream.nullInputStream()).readAllBytes(),
+                    StandardCharsets.UTF_8
+            );
+            putConn.disconnect();
+            if (putCode < 200 || putCode >= 300) {
+                throw new IllegalStateException("RTDB write failed (HTTP " + putCode + "): " + putErr);
+            }
+
+            HttpURLConnection getConn = (HttpURLConnection) new URL(writeUrl).openConnection();
+            getConn.setRequestMethod("GET");
+            getConn.setConnectTimeout(10000);
+            getConn.setReadTimeout(12000);
+            int getCode = getConn.getResponseCode();
+            InputStream gis = getCode >= 200 && getCode < 300 ? getConn.getInputStream() : getConn.getErrorStream();
+            String getBody = gis == null ? "" : new String(gis.readAllBytes(), StandardCharsets.UTF_8);
+            getConn.disconnect();
+            if (getCode < 200 || getCode >= 300 || !probeId.equals(JsonUtil.val(getBody, "probe"))) {
+                throw new IllegalStateException("RTDB read verification mismatch (HTTP " + getCode + ")");
+            }
+
+            lastSyncError = "";
+            out.put("ok", "true");
+            out.put("rtdb_roundtrip", "true");
+            out.put("reason", "Verified OAuth2 + RTDB write and read round-trip");
+            out.put("message", "Firebase RTDB read/write verified successfully.");
+            return out;
+        } catch (Exception ex) {
+            lastSyncError = ex.getMessage() == null ? "RTDB probe failed" : ex.getMessage();
+            out.put("ok", "false");
+            out.put("rtdb_roundtrip", "false");
+            out.put("reason", lastSyncError);
+            out.put("message", lastSyncError);
+            return out;
         }
     }
 }

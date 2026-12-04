@@ -35,6 +35,7 @@ public final class CampusModules {
         if ("/api/admin/users".equals(path)) { adminUsers(e); return true; }
         if ("/api/admin/analytics".equals(path)) { adminAnalytics(e); return true; }
         if ("/api/admin/settings".equals(path)) { adminSettings(e); return true; }
+        if ("/api/admin/cloud-sync".equals(path)) { adminCloudSync(e); return true; }
         if ("/api/return".equals(path)) { returnBook(e); return true; }
         if ("/api/maintenance/complete".equals(path)) { completeMaintenance(e); return true; }
         if ("/api/lostfound/resolve".equals(path)) { resolveLostFound(e); return true; }
@@ -2281,8 +2282,22 @@ public final class CampusModules {
                 "announcements", String.valueOf(SmartCampusServer.tables.getOrDefault("announcements", List.of()).size()),
                 "fee_collected_inr", feeCollected.toPlainString(),
                 "cloud_persistence", String.valueOf(CloudSyncStore.isConfigured()),
+                "cloud_sync_reason", CloudSyncStore.diagnosticReason(),
                 "firebase_configured", String.valueOf(SmartCampusServer.firebaseApiKey() != null)
         )));
+    }
+
+    private static void adminCloudSync(HttpExchange e) throws Exception {
+        if (!SmartCampusServer.requireRoles(e, "ADMIN")) return;
+        String method = e.getRequestMethod();
+        if (!"GET".equalsIgnoreCase(method) && !"POST".equalsIgnoreCase(method)) {
+            SmartCampusServer.send(e, 405, SmartCampusServer.obj(SmartCampusServer.m("error", "Use GET or POST")));
+            return;
+        }
+        Map<String, String> res = CloudSyncStore.testReadWrite();
+        res.put("last_load_ok", String.valueOf(CloudSyncStore.isLastLoadOk()));
+        res.put("last_save_ok", String.valueOf(CloudSyncStore.isLastSaveOk()));
+        SmartCampusServer.send(e, "true".equals(res.get("ok")) ? 200 : 503, SmartCampusServer.obj(res));
     }
 
     private static void adminSettings(HttpExchange e) throws Exception {
@@ -2302,6 +2317,7 @@ public final class CampusModules {
         if ("GET".equalsIgnoreCase(method)) {
             Map<String, String> out = new LinkedHashMap<>(cfg);
             out.put("cloud_persistence", String.valueOf(CloudSyncStore.isConfigured()));
+            out.put("cloud_sync_reason", CloudSyncStore.diagnosticReason());
             out.put("firebase_auth_configured", String.valueOf(SmartCampusServer.firebaseApiKey() != null));
             out.put("data_version", String.valueOf(SmartCampusServer.DATA_VERSION.get()));
             SmartCampusServer.send(e, 200, SmartCampusServer.obj(out));

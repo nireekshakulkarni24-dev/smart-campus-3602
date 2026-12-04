@@ -229,6 +229,10 @@ public class ApiClient {
             mainHandler.post(() -> callback.onError("No internet connection. Please enable Wi-Fi or mobile data and tap Retry."));
             return;
         }
+        checkBackendHealthAttempt(1, callback);
+    }
+
+    private void checkBackendHealthAttempt(int retriesLeft, Callback callback) {
         executor.execute(() -> {
             String baseUrl = getServerUrl();
             HttpURLConnection conn = null;
@@ -236,8 +240,8 @@ public class ApiClient {
                 URL url = new URL(baseUrl + "/api/health");
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("GET");
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(22000);
+                conn.setConnectTimeout(25000);
+                conn.setReadTimeout(35000);
                 int code = conn.getResponseCode();
                 if (code >= 200 && code < 300) {
                     InputStream is = conn.getInputStream();
@@ -250,9 +254,17 @@ public class ApiClient {
                     }
                     final String body = sb.toString();
                     mainHandler.post(() -> callback.onSuccess(body));
+                } else if (retriesLeft > 0 && code >= 500) {
+                    checkBackendHealthAttempt(retriesLeft - 1, callback);
                 } else {
                     mainHandler.post(() -> callback.onError("Smart Campus Cloud returned status " + code + ". Tap Retry in a moment."));
                 }
+            } catch (SocketTimeoutException | ConnectException coldStartErr) {
+                if (retriesLeft > 0) {
+                    checkBackendHealthAttempt(retriesLeft - 1, callback);
+                    return;
+                }
+                mainHandler.post(() -> callback.onError("Smart Campus Cloud is waking up or unreachable. Tap Retry in a moment."));
             } catch (Exception e) {
                 mainHandler.post(() -> callback.onError("Unable to reach Smart Campus Cloud. Check your internet connection and tap Retry."));
             } finally {

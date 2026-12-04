@@ -174,7 +174,7 @@ public class SmartCampusServer {
    if("/api/sports/registrations".equals(p)){sportsRegistrations(e);return;}
    if(p.startsWith("/api/")&&!Set.of("/api/health","/api/login","/api/register","/api/password-reset","/api/forgot-password","/api/auth/firebase","/api/logout","/api/fees/webhook").contains(p)&&!legacyApiAccess(e,p))return;
    switch(p){
-    case "/api/health"->send(e,200,obj(m("ok","true","service","Smart Campus 360 API","version","2.0","firebase_configured",String.valueOf(firebaseApiKey()!=null),"persistent_cloud_db",String.valueOf(CloudSyncStore.isConfigured()))));
+    case "/api/health"->send(e,200,obj(m("ok","true","service","Smart Campus 360 API","version","2.0","firebase_configured",String.valueOf(firebaseApiKey()!=null),"persistent_cloud_db",String.valueOf(CloudSyncStore.isConfigured()),"cloud_sync_reason",CloudSyncStore.diagnosticReason())));
     case "/api/login"->login(e);
     case "/api/forgot-password"->forgotPassword(e);
     case "/api/auth/firebase"->authFirebase(e);

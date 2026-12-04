@@ -28,6 +28,17 @@ def configuredFirebaseKey = (
 
 def allowDevOverride = 'true'.equalsIgnoreCase((project.findProperty('ALLOW_DEV_OVERRIDE') ?: 'false').toString().trim())
 
+def keystoreProps = new Properties()
+def ksPropsFile = file('keystore.properties')
+if (ksPropsFile.exists()) {
+    ksPropsFile.withInputStream { keystoreProps.load(it) }
+}
+def configuredStoreFile = (project.findProperty('RELEASE_STORE_FILE') ?: keystoreProps.getProperty('storeFile') ?: '')?.toString()?.trim()
+def configuredStorePassword = (project.findProperty('RELEASE_STORE_PASSWORD') ?: keystoreProps.getProperty('storePassword') ?: '')?.toString()
+def configuredKeyAlias = (project.findProperty('RELEASE_KEY_ALIAS') ?: keystoreProps.getProperty('keyAlias') ?: '')?.toString()
+def configuredKeyPassword = (project.findProperty('RELEASE_KEY_PASSWORD') ?: keystoreProps.getProperty('keyPassword') ?: '')?.toString()
+def hasReleaseKeystore = !configuredStoreFile.isEmpty() && file(configuredStoreFile).exists() && !configuredStorePassword.isEmpty()
+
 android {
     namespace 'com.smartcampus.mobile'
     compileSdk 34
@@ -50,12 +61,11 @@ android {
 
     signingConfigs {
         release {
-            def ksFile = project.findProperty('RELEASE_STORE_FILE')
-            if (ksFile) {
-                storeFile file(ksFile.toString())
-                storePassword project.findProperty('RELEASE_STORE_PASSWORD')?.toString()
-                keyAlias project.findProperty('RELEASE_KEY_ALIAS')?.toString()
-                keyPassword project.findProperty('RELEASE_KEY_PASSWORD')?.toString()
+            if (hasReleaseKeystore) {
+                storeFile file(configuredStoreFile)
+                storePassword configuredStorePassword
+                keyAlias configuredKeyAlias
+                keyPassword configuredKeyPassword
             }
         }
     }
@@ -69,8 +79,11 @@ android {
             minifyEnabled false
             buildConfigField 'String', 'API_BASE_URL', "\"${configuredBackendUrl.replace('"', '\\"')}\""
             buildConfigField 'boolean', 'ALLOW_SERVER_OVERRIDE', 'false'
-            if (project.findProperty('RELEASE_STORE_FILE')) {
+            if (hasReleaseKeystore) {
                 signingConfig signingConfigs.release
+            } else if (signingConfigs.debug.storeFile != null && signingConfigs.debug.storeFile.exists()) {
+                logger.lifecycle('SmartCampus360: RELEASE_STORE_FILE / keystore.properties not configured; signing installable release APK with developer debug keystore.')
+                signingConfig signingConfigs.debug
             }
         }
     }
