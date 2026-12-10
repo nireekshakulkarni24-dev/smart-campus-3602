@@ -148,7 +148,7 @@ public class MainActivity extends Activity {
         center.addView(uni);
 
         TextView title = new TextView(this);
-        title.setText("SMART CAMPUS 360");
+        title.setText("NALANDA");
         title.setTextSize(26);
         title.setTextColor(Color.WHITE);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -169,7 +169,7 @@ public class MainActivity extends Activity {
         center.addView(spinner);
 
         TextView statusTv = new TextView(this);
-        statusTv.setText("Connecting to Smart Campus Cloud...");
+        statusTv.setText("Connecting to Nalanda Cloud...");
         statusTv.setTextSize(13);
         statusTv.setTextColor(Color.parseColor("#E2E8F0"));
         statusTv.setGravity(Gravity.CENTER);
@@ -188,7 +188,7 @@ public class MainActivity extends Activity {
             @Override public void run() {
                 spinner.setVisibility(View.VISIBLE);
                 retryBtn.setVisibility(View.GONE);
-                statusTv.setText("Connecting to Smart Campus Cloud...");
+                statusTv.setText("Connecting to Nalanda Cloud...");
                 api.checkBackendHealth(new ApiClient.Callback() {
                     @Override public void onSuccess(String response) {
                         if (!api.getToken().isEmpty() && api.isRememberMe()) {
@@ -281,7 +281,7 @@ public class MainActivity extends Activity {
         brand.addView(UIHelper.createBadge(this, "GM UNIVERSITY", UIHelper.BadgeTone.BLUE));
 
         TextView title = new TextView(this);
-        title.setText("Smart Campus 360");
+        title.setText("Nalanda");
         title.setTextSize(27);
         title.setTextColor(Color.WHITE);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -641,7 +641,7 @@ public class MainActivity extends Activity {
         topRow.setGravity(Gravity.CENTER_VERTICAL);
         topRow.setPadding(0, 0, 0, UIHelper.dp(this, 16));
 
-        TextView headerTitle = UIHelper.createTitle(this, "Smart Campus 360", 19);
+        TextView headerTitle = UIHelper.createTitle(this, "Nalanda", 19);
         headerTitle.setTextColor(Color.WHITE);
         headerTitle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         topRow.addView(headerTitle);

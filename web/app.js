@@ -111,7 +111,7 @@ async function show(p) {
   $('title').textContent = p;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active-nav', b.dataset.page === p));
   const c = $('content');
-  $('sub').textContent = 'Smart Campus 360 · Live Database Connected';
+  $('sub').textContent = 'Nalanda · Live Database Connected';
   c.innerHTML = '<div class="card"><p class="muted">Loading database records...</p></div>';
   try {
     if (p === 'My Profile') return profilePage(c);
@@ -514,7 +514,7 @@ function openSubmitAssignmentModal(id, title) {
 async function submitAssignmentWork(id) { try { await api('/api/assignments/submissions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assignment_id: id, submission_note: $('subAssNote').value, submission_link: $('subAssLink').value }) }); toast('Assignment submitted', 'ok'); closeModal(); show('Assignments'); } catch (e) { toast(e.message, 'bad'); } }
 async function publishAssignment() { try { await api('/api/assignments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: $('assignmentTitle').value, course: $('assignmentCourse').value, due: $('assignmentDue').value, instructions: $('assignmentInstructions').value }) }); toast('Assignment published', 'ok'); show('Assignments'); } catch (e) { toast(e.message, 'bad'); } }
 
-function downloadText(title, course, faculty, detail) { const text = `${title}\n\nCourse: ${course}\n${faculty}\n${detail || ''}\n\nGenerated from SMART CAMPUS 360 - GM University\n`; const blob = new Blob([text], { type: 'text/plain;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = (title || 'campus-document').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') + '.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+function downloadText(title, course, faculty, detail) { const text = `${title}\n\nCourse: ${course}\n${faculty}\n${detail || ''}\n\nGenerated from NALANDA - GM University\n`; const blob = new Blob([text], { type: 'text/plain;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = (title || 'campus-document').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') + '.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
 function downloadAssignment(t, c, d, i) { downloadText(decodeURIComponent(t), decodeURIComponent(c), 'Assignment', 'Due: ' + decodeURIComponent(d) + '\n' + decodeURIComponent(i)); }
 function digital(c) { return gateDigitalIdPage(c); }
 

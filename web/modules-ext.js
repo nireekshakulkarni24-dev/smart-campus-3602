@@ -1282,7 +1282,7 @@ async function applyPlacement(driveId) {
     const resume = document.getElementById('res_' + driveId)?.value || '';
     await api('/api/placements/apply', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ drive_id: driveId, resume_link: resume, skills_note: 'Applied via Smart Campus 360' })
+      body: JSON.stringify({ drive_id: driveId, resume_link: resume, skills_note: 'Applied via Nalanda' })
     });
     toast('Application submitted', 'ok');
     show('Placements');
@@ -1376,7 +1376,7 @@ async function adminUpdateUser(username, role, active) {
 async function adminAnalyticsPage(c) {
   const a = await api('/api/admin/analytics');
   c.innerHTML = `
-    <div class="hero"><h2>System Analytics</h2><p>Real-time institutional metrics directly from the Smart Campus 360 database.</p></div>
+    <div class="hero"><h2>System Analytics</h2><p>Real-time institutional metrics directly from the Nalanda database.</p></div>
     <div class="grid">
       ${[
         ['Total Accounts', a.users],

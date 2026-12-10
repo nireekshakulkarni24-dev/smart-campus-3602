@@ -257,16 +257,16 @@ public class ApiClient {
                 } else if (retriesLeft > 0 && code >= 500) {
                     checkBackendHealthAttempt(retriesLeft - 1, callback);
                 } else {
-                    mainHandler.post(() -> callback.onError("Smart Campus Cloud returned status " + code + ". Tap Retry in a moment."));
+                    mainHandler.post(() -> callback.onError("Nalanda Cloud returned status " + code + ". Tap Retry in a moment."));
                 }
             } catch (SocketTimeoutException | ConnectException coldStartErr) {
                 if (retriesLeft > 0) {
                     checkBackendHealthAttempt(retriesLeft - 1, callback);
                     return;
                 }
-                mainHandler.post(() -> callback.onError("Smart Campus Cloud is waking up or unreachable. Tap Retry in a moment."));
+                mainHandler.post(() -> callback.onError("Nalanda Cloud is waking up or unreachable. Tap Retry in a moment."));
             } catch (Exception e) {
-                mainHandler.post(() -> callback.onError("Unable to reach Smart Campus Cloud. Check your internet connection and tap Retry."));
+                mainHandler.post(() -> callback.onError("Unable to reach Nalanda Cloud. Check your internet connection and tap Retry."));
             } finally {
                 if (conn != null) conn.disconnect();
             }
@@ -452,7 +452,7 @@ public class ApiClient {
                     request(method, path, jsonBody, retriesLeft - 1, callback);
                     return;
                 }
-                final String err = "Unable to connect to Smart Campus Cloud. Check internet/Wi-Fi and try again.";
+                final String err = "Unable to connect to Nalanda Cloud. Check internet/Wi-Fi and try again.";
                 mainHandler.post(() -> callback.onError(err));
             } catch (Exception e) {
                 final String err = "Connection failed: " + e.getMessage();
